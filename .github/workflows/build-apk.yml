@@ -31,6 +31,24 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Tukar ikon
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq imagemagick
+          RES=android/app/src/main/res
+          for spec in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read d legacy fg <<< "$spec"
+            mkdir -p $RES/mipmap-$d
+            convert icons/legacy.png -resize ${legacy}x${legacy} $RES/mipmap-$d/ic_launcher.png
+            convert icons/legacy-round.png -resize ${legacy}x${legacy} $RES/mipmap-$d/ic_launcher_round.png
+            convert icons/foreground.png -resize ${fg}x${fg} $RES/mipmap-$d/ic_launcher_foreground.png
+          done
+          mkdir -p $RES/mipmap-anydpi-v26 $RES/values
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <color name="ic_launcher_background">#FFFFFF</color>' '</resources>' > $RES/values/ic_launcher_background.xml
+          for f in ic_launcher ic_launcher_round; do
+            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">' '    <background android:drawable="@color/ic_launcher_background"/>' '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>' '</adaptive-icon>' > $RES/mipmap-anydpi-v26/$f.xml
+          done
+
       - name: Set versi
         run: |
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle

@@ -69,7 +69,8 @@ body {
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
-.wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+.wrap { max-width: 520px; margin: 0 auto; }
+.screen { display: flex; flex-direction: column; gap: 24px; }
 .label { font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 
 /* Hero */
@@ -79,6 +80,17 @@ body {
 .balance.pos { color: var(--good); }
 .balance.neg { color: var(--bad); }
 .hero p { margin: 0; color: var(--muted); max-width: 44ch; }
+
+/* Top bar on sub-screens */
+.topbar { display: flex; align-items: center; gap: 12px; }
+.topbar h2 { margin: 0; font-family: var(--font-display); font-size: 22px; font-weight: 700; }
+.back { background: transparent; border-color: var(--line); color: var(--ink); min-height: 44px; padding: 0 14px; }
+
+/* Home navigation */
+.nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.nav-btn { background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-align: left; padding: 12px 14px; min-height: 66px; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.nav-btn .t { font-weight: 600; font-size: 15px; }
+.nav-btn .s { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 500; color: var(--muted); overflow-wrap: anywhere; }
 
 /* Stats (streak + monthly) */
 .streak { display: flex; flex-direction: column; gap: 8px; }
@@ -150,7 +162,6 @@ button:disabled { opacity: 0.35; cursor: default; }
 .limit small { color: var(--muted); }
 
 /* History */
-.hist h2 { margin: 0 0 4px; font-family: var(--font-display); font-size: 20px; font-weight: 700; }
 .hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
 .days { border-top: 1px solid var(--line); }
 details.day { border-bottom: 1px solid var(--line); }
@@ -168,14 +179,14 @@ details.day > summary::-webkit-details-marker { display: none; }
 /* Backup + reset */
 .backup { display: flex; flex-direction: column; gap: 10px; }
 .backup .hint { margin: 0; }
-.reset { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+.reset { display: flex; flex-direction: column; gap: 12px; }
 .btn-danger { background: transparent; color: var(--bad); border-color: var(--bad); }
 .btn-danger.solid { background: var(--bad); color: var(--accent-ink); }
 .confirm-box { background: var(--bad-soft); border: 1px solid var(--bad); border-radius: 12px; padding: 14px; }
 .confirm-box p { margin: 0 0 12px; }
 .confirm-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
-.foot { color: var(--muted); font-size: 12.5px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.foot { color: var(--muted); font-size: 12.5px; }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: calc(100vw - 32px); z-index: 20; }
 @media (max-width: 380px) { form, .goal-form { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
@@ -183,140 +194,181 @@ details.day > summary::-webkit-details-marker { display: none; }
 </head>
 <body>
 <div class="wrap">
-  <header class="hero">
-    <h1>Baki Harian Plus</h1>
-    <div class="label">Baki terkumpul</div>
-    <div class="balance" id="balance" aria-live="polite">RM 0.00</div>
-    <p id="balanceNote">Setiap hari yang belanja kurang dari had, bakinya masuk sini. Kalau lebih, ditolak.</p>
-  </header>
 
-  <section class="streak" aria-label="Streak">
-    <div class="stats">
-      <div class="stat"><span class="label">Streak semasa</span><span class="v" id="streakNow">0 hari</span></div>
-      <div class="stat"><span class="label">Streak terbaik</span><span class="v" id="streakBest">0 hari</span></div>
-    </div>
-    <p class="hint" id="streakNote"></p>
-  </section>
+  <!-- ===== SKRIN UTAMA ===== -->
+  <main class="screen" id="scr-home" data-screen="home">
+    <header class="hero">
+      <h1>Baki Harian Plus</h1>
+      <div class="label">Baki terkumpul</div>
+      <div class="balance" id="balance" aria-live="polite">RM 0.00</div>
+      <p id="balanceNote">Setiap hari yang belanja kurang dari had, bakinya masuk sini. Kalau lebih, ditolak.</p>
+    </header>
 
-  <section class="today" aria-labelledby="todayTitle">
-    <div class="today-head">
-      <h2 id="todayTitle">Hari ni</h2>
-      <span class="today-left" id="todayLeft"></span>
+    <section class="today" aria-labelledby="todayTitle">
+      <div class="today-head">
+        <h2 id="todayTitle">Hari ni</h2>
+        <span class="today-left" id="todayLeft"></span>
+      </div>
+      <div>
+        <div class="track" role="progressbar" aria-label="Belanja hari ni berbanding had" id="track"><div class="fill" id="fill"></div></div>
+      </div>
+      <div class="meter-row"><span id="spentTxt">Belanja RM 0.00</span><span id="limitTxt">Had RM 35.00</span></div>
+
+      <form id="addForm" autocomplete="off" novalidate>
+        <div class="field">
+          <label class="label" for="amt">Jumlah (RM)</label>
+          <input class="amt" id="amt" type="text" inputmode="decimal" placeholder="0.00">
+        </div>
+        <div class="field">
+          <label class="label" for="note">Untuk apa</label>
+          <input id="note" type="text" placeholder="Nasi lemak" maxlength="60">
+        </div>
+        <div class="field full">
+          <label class="label" for="dt">Tarikh</label>
+          <input id="dt" type="date">
+        </div>
+        <p class="err" id="err" role="alert"></p>
+        <button class="btn-primary" type="submit">Tambah belanja</button>
+      </form>
+
+      <div class="quiet-row" id="quietRow" hidden>
+        <span class="hint" style="margin:0">Belum ada rekod hari ni.</span>
+        <button class="btn-link" type="button" id="zeroBtn">Hari ni tak belanja</button>
+      </div>
+      <ul class="items" id="todayItems"></ul>
+    </section>
+
+    <nav class="nav" aria-label="Menu">
+      <button class="nav-btn" type="button" data-go="sejarah"><span class="t">Sejarah</span><span class="s" id="navSubHist"></span></button>
+      <button class="nav-btn" type="button" data-go="ringkasan"><span class="t">Ringkasan bulan</span><span class="s" id="navSubSum"></span></button>
+      <button class="nav-btn" type="button" data-go="sasaran"><span class="t">Sasaran</span><span class="s" id="navSubGoal"></span></button>
+      <button class="nav-btn" type="button" data-go="tetapan"><span class="t">Tetapan</span><span class="s" id="navSubSet"></span></button>
+    </nav>
+  </main>
+
+  <!-- ===== SEJARAH ===== -->
+  <section class="screen" id="scr-sejarah" data-screen="sejarah" hidden>
+    <div class="topbar">
+      <button class="back" type="button" data-back="1" aria-label="Kembali ke skrin utama">‹ Kembali</button>
+      <h2>Sejarah</h2>
     </div>
     <div>
-      <div class="track" role="progressbar" aria-label="Belanja hari ni berbanding had" id="track"><div class="fill" id="fill"></div></div>
+      <p class="hint" id="missingHint" hidden></p>
+      <div class="days" id="days"></div>
     </div>
-    <div class="meter-row"><span id="spentTxt">Belanja RM 0.00</span><span id="limitTxt">Had RM 35.00</span></div>
-
-    <form id="addForm" autocomplete="off" novalidate>
-      <div class="field">
-        <label class="label" for="amt">Jumlah (RM)</label>
-        <input class="amt" id="amt" type="text" inputmode="decimal" placeholder="0.00">
-      </div>
-      <div class="field">
-        <label class="label" for="note">Untuk apa</label>
-        <input id="note" type="text" placeholder="Nasi lemak" maxlength="60">
-      </div>
-      <div class="field full">
-        <label class="label" for="dt">Tarikh</label>
-        <input id="dt" type="date">
-      </div>
-      <p class="err" id="err" role="alert"></p>
-      <button class="btn-primary" type="submit">Tambah belanja</button>
-    </form>
-
-    <div class="quiet-row" id="quietRow" hidden>
-      <span class="hint" style="margin:0">Belum ada rekod hari ni.</span>
-      <button class="btn-link" type="button" id="zeroBtn">Hari ni tak belanja</button>
-    </div>
-    <ul class="items" id="todayItems"></ul>
   </section>
 
-  <section class="card" aria-labelledby="goalTitle">
-    <div class="sec-head"><h2 id="goalTitle">Sasaran simpanan</h2></div>
-    <div class="goal-view" id="goalView" hidden>
-      <div class="goal-top">
-        <span class="goal-name" id="goalName"></span>
-        <span class="today-left" id="goalLeft"></span>
+  <!-- ===== RINGKASAN BULAN ===== -->
+  <section class="screen" id="scr-ringkasan" data-screen="ringkasan" hidden>
+    <div class="topbar">
+      <button class="back" type="button" data-back="1" aria-label="Kembali ke skrin utama">‹ Kembali</button>
+      <h2>Ringkasan</h2>
+    </div>
+
+    <section class="streak" aria-label="Streak">
+      <div class="stats">
+        <div class="stat"><span class="label">Streak semasa</span><span class="v" id="streakNow">0 hari</span></div>
+        <div class="stat"><span class="label">Streak terbaik</span><span class="v" id="streakBest">0 hari</span></div>
       </div>
-      <div class="track" role="progressbar" aria-label="Kemajuan sasaran simpanan" id="goalTrack"><div class="fill" id="goalFill"></div></div>
-      <div class="meter-row"><span id="goalSaved"></span><span id="goalTarget"></span></div>
+      <p class="hint" id="streakNote"></p>
+    </section>
+
+    <section class="card" aria-labelledby="monTitle">
+      <div class="sec-head">
+        <h2 id="monTitle">Bulan</h2>
+        <div class="month-nav">
+          <button class="icon-btn" type="button" id="monPrev" aria-label="Bulan sebelum">‹</button>
+          <span class="m-label" id="monLabel"></span>
+          <button class="icon-btn" type="button" id="monNext" aria-label="Bulan seterusnya">›</button>
+        </div>
+      </div>
+      <div class="stats" id="monStats"></div>
+    </section>
+  </section>
+
+  <!-- ===== SASARAN ===== -->
+  <section class="screen" id="scr-sasaran" data-screen="sasaran" hidden>
+    <div class="topbar">
+      <button class="back" type="button" data-back="1" aria-label="Kembali ke skrin utama">‹ Kembali</button>
+      <h2>Sasaran simpanan</h2>
+    </div>
+    <section class="card" aria-label="Sasaran simpanan">
+      <div class="goal-view" id="goalView" hidden>
+        <div class="goal-top">
+          <span class="goal-name" id="goalName"></span>
+          <span class="today-left" id="goalLeft"></span>
+        </div>
+        <div class="track" role="progressbar" aria-label="Kemajuan sasaran simpanan" id="goalTrack"><div class="fill" id="goalFill"></div></div>
+        <div class="meter-row"><span id="goalSaved"></span><span id="goalTarget"></span></div>
+        <div class="row">
+          <button class="btn-ghost" type="button" id="goalEdit">Tukar sasaran</button>
+          <button class="btn-ghost" type="button" id="goalDel">Padam sasaran</button>
+        </div>
+      </div>
+      <div class="goal-form" id="goalForm" hidden>
+        <div class="field full">
+          <label class="label" for="goalNameIn">Nama sasaran</label>
+          <input id="goalNameIn" type="text" maxlength="40" placeholder="Contoh: Telefon baru" autocomplete="off">
+        </div>
+        <div class="field full">
+          <label class="label" for="goalAmtIn">Jumlah sasaran (RM)</label>
+          <input class="amt" id="goalAmtIn" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+        </div>
+        <button class="btn-primary" type="button" id="goalSave">Simpan sasaran</button>
+        <button class="btn-ghost" type="button" id="goalCancel" hidden>Batal</button>
+      </div>
+    </section>
+    <p class="hint">Kemajuan sasaran dikira daripada baki terkumpul kau. Kalau baki jatuh bawah RM 0, kemajuan kekal di 0.</p>
+  </section>
+
+  <!-- ===== TETAPAN ===== -->
+  <section class="screen" id="scr-tetapan" data-screen="tetapan" hidden>
+    <div class="topbar">
+      <button class="back" type="button" data-back="1" aria-label="Kembali ke skrin utama">‹ Kembali</button>
+      <h2>Tetapan</h2>
+    </div>
+
+    <section class="card limit" aria-labelledby="limTitle">
+      <div class="label" id="limTitle">Had harian</div>
+      <div class="limit-row">
+        <input class="amt" id="limitIn" type="text" inputmode="decimal" aria-labelledby="limTitle">
+        <button class="btn-ghost" type="button" id="limitBtn">Simpan had</button>
+      </div>
+      <small>Tukar had hanya terpakai untuk hari ni dan seterusnya. Hari-hari lepas kekal ikut had masa tu.</small>
+    </section>
+
+    <section class="card backup" aria-labelledby="bkTitle">
+      <div class="label" id="bkTitle">Sandaran data</div>
+      <p class="hint">Eksport simpan semua data sebagai teks. Salin dan simpan di tempat selamat, contohnya Nota atau mesej kepada diri sendiri. Untuk pulihkan, tampal teks tu dalam kotak di bawah dan tekan Import.</p>
+      <textarea id="dataBox" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Data eksport keluar di sini. Atau tampal data untuk import."></textarea>
       <div class="row">
-        <button class="btn-ghost" type="button" id="goalEdit">Tukar sasaran</button>
-        <button class="btn-ghost" type="button" id="goalDel">Padam sasaran</button>
+        <button class="btn-ghost" type="button" id="exportBtn">Eksport</button>
+        <button class="btn-ghost" type="button" id="copyBtn">Salin</button>
+        <button class="btn-ghost" type="button" id="importBtn">Import</button>
       </div>
-    </div>
-    <div class="goal-form" id="goalForm" hidden>
-      <div class="field full">
-        <label class="label" for="goalNameIn">Nama sasaran</label>
-        <input id="goalNameIn" type="text" maxlength="40" placeholder="Contoh: Telefon baru" autocomplete="off">
+      <div class="confirm-box" id="importConfirm" role="alert" hidden>
+        <p id="importMsg"></p>
+        <div class="confirm-actions">
+          <button class="btn-danger solid" type="button" id="importYes">Ya, ganti data</button>
+          <button class="btn-ghost" type="button" id="importNo">Batal</button>
+        </div>
       </div>
-      <div class="field full">
-        <label class="label" for="goalAmtIn">Jumlah sasaran (RM)</label>
-        <input class="amt" id="goalAmtIn" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+    </section>
+
+    <section class="card reset" aria-label="Reset">
+      <button class="btn-danger" type="button" id="resetBtn">Reset semua data</button>
+      <div class="confirm-box" id="resetConfirm" role="alert" hidden>
+        <p>Semua rekod, sejarah, sasaran dan had harian akan dipadam dan tak boleh dipulihkan. Teruskan?</p>
+        <div class="confirm-actions">
+          <button class="btn-danger solid" type="button" id="resetYes">Ya, padam semua</button>
+          <button class="btn-ghost" type="button" id="resetNo">Batal</button>
+        </div>
       </div>
-      <button class="btn-primary" type="button" id="goalSave">Simpan sasaran</button>
-      <button class="btn-ghost" type="button" id="goalCancel" hidden>Batal</button>
-    </div>
+    </section>
+
+    <div class="foot" id="storeNote">Menyambung…</div>
   </section>
 
-  <section class="limit" aria-labelledby="limTitle">
-    <div class="label" id="limTitle">Had harian</div>
-    <div class="limit-row">
-      <input class="amt" id="limitIn" type="text" inputmode="decimal" aria-labelledby="limTitle">
-      <button class="btn-ghost" type="button" id="limitBtn">Simpan had</button>
-    </div>
-    <small>Tukar had hanya terpakai untuk hari ni dan seterusnya. Hari-hari lepas kekal ikut had masa tu.</small>
-  </section>
-
-  <section class="card" aria-labelledby="monTitle">
-    <div class="sec-head">
-      <h2 id="monTitle">Ringkasan bulan</h2>
-      <div class="month-nav">
-        <button class="icon-btn" type="button" id="monPrev" aria-label="Bulan sebelum">‹</button>
-        <span class="m-label" id="monLabel"></span>
-        <button class="icon-btn" type="button" id="monNext" aria-label="Bulan seterusnya">›</button>
-      </div>
-    </div>
-    <div class="stats" id="monStats"></div>
-  </section>
-
-  <section class="hist" aria-labelledby="histTitle">
-    <h2 id="histTitle">Sejarah</h2>
-    <p class="hint" id="missingHint" hidden></p>
-    <div class="days" id="days"></div>
-  </section>
-
-  <section class="backup" aria-labelledby="bkTitle">
-    <div class="label" id="bkTitle">Sandaran data</div>
-    <p class="hint">Eksport simpan semua data sebagai teks. Salin dan simpan di tempat selamat, contohnya Nota atau mesej kepada diri sendiri. Untuk pulihkan, tampal teks tu dalam kotak di bawah dan tekan Import.</p>
-    <textarea id="dataBox" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Data eksport keluar di sini. Atau tampal data untuk import."></textarea>
-    <div class="row">
-      <button class="btn-ghost" type="button" id="exportBtn">Eksport</button>
-      <button class="btn-ghost" type="button" id="copyBtn">Salin</button>
-      <button class="btn-ghost" type="button" id="importBtn">Import</button>
-    </div>
-    <div class="confirm-box" id="importConfirm" role="alert" hidden>
-      <p id="importMsg"></p>
-      <div class="confirm-actions">
-        <button class="btn-danger solid" type="button" id="importYes">Ya, ganti data</button>
-        <button class="btn-ghost" type="button" id="importNo">Batal</button>
-      </div>
-    </div>
-  </section>
-
-  <div class="foot"><span id="storeNote">Menyambung…</span></div>
-
-  <section class="reset">
-    <button class="btn-danger" type="button" id="resetBtn">Reset semua data</button>
-    <div class="confirm-box" id="resetConfirm" role="alert" hidden>
-      <p>Semua rekod, sejarah, sasaran dan had harian akan dipadam dan tak boleh dipulihkan. Teruskan?</p>
-      <div class="confirm-actions">
-        <button class="btn-danger solid" type="button" id="resetYes">Ya, padam semua</button>
-        <button class="btn-ghost" type="button" id="resetNo">Batal</button>
-      </div>
-    </div>
-  </section>
 </div>
 <div id="toast" role="status" hidden></div>
 
@@ -324,6 +376,7 @@ details.day > summary::-webkit-details-marker { display: none; }
 (function () {
   var DEFAULT_LIMIT = 35;
   var LS_KEY = "baki-harian-plus-v1";
+  var SCREENS = ["sejarah", "ringkasan", "sasaran", "tetapan"];
   var state = { limit: DEFAULT_LIMIT, days: {}, goal: null };
   var openDays = {};
   var editing = null;
@@ -373,6 +426,34 @@ details.day > summary::-webkit-details-marker { display: none; }
     t.textContent = msg; t.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.hidden = true; }, 4000);
+  }
+
+  /* ---------- screens (home + sub-screens via #hash so the phone's back button works) ---------- */
+  function currentScreen() {
+    var s = location.hash.replace("#", "");
+    return SCREENS.indexOf(s) >= 0 ? s : "home";
+  }
+  function route() {
+    var cur = currentScreen();
+    var all = document.querySelectorAll(".screen");
+    for (var i = 0; i < all.length; i++) all[i].hidden = all[i].dataset.screen !== cur;
+    editing = null; editingGoal = false; pendingImport = null;
+    $("importConfirm").hidden = true;
+    $("resetConfirm").hidden = true;
+    $("resetBtn").hidden = false;
+    render();
+    window.scrollTo(0, 0);
+  }
+  function go(name) { if (SCREENS.indexOf(name) >= 0) location.hash = name; }
+  function goBack() {
+    if (!location.hash) return;
+    history.back();
+    setTimeout(function () {
+      if (location.hash) {
+        history.replaceState(null, "", location.pathname + location.search);
+        route();
+      }
+    }, 250);
   }
 
   /* ---------- data cleaning (used for load and import) ---------- */
@@ -450,7 +531,7 @@ details.day > summary::-webkit-details-marker { display: none; }
   }
   function resetAll() {
     state = { limit: DEFAULT_LIMIT, days: {}, goal: null };
-    openDays = {}; editing = null; editingGoal = false; pendingImport = null;
+    openDays = {}; editing = null; editingGoal = false; pendingImport = null; viewMonth = null;
     try { localStorage.removeItem(LS_KEY); } catch (e) {}
     $("days").textContent = "";
     $("dataBox").value = "";
@@ -524,28 +605,34 @@ details.day > summary::-webkit-details-marker { display: none; }
   function renderGoal(bal) {
     var g = state.goal;
     var view = $("goalView"), form = $("goalForm");
-    if (g && !editingGoal) {
-      view.hidden = false; form.hidden = true;
+    var sub = $("navSubGoal");
+    if (g) {
       var tgt = sen(g.target);
       var saved = Math.max(0, bal);
       var done = saved >= tgt;
       var pct = tgt > 0 ? Math.min(100, (saved / tgt) * 100) : 0;
-      $("goalName").textContent = g.name || "Sasaran saya";
-      var gl = $("goalLeft");
-      gl.textContent = done ? "Sasaran tercapai!" : "Lagi " + money(tgt - saved);
-      gl.className = "today-left";
-      $("goalFill").style.width = pct + "%";
-      $("goalFill").className = "fill" + (done ? " done" : "");
-      $("goalSaved").textContent = "Terkumpul " + money(saved);
-      $("goalTarget").textContent = "Sasaran " + money(tgt);
-      var gt = $("goalTrack");
-      gt.setAttribute("aria-valuenow", String(Math.round(pct)));
-      gt.setAttribute("aria-valuemin", "0");
-      gt.setAttribute("aria-valuemax", "100");
+      sub.textContent = done ? "Tercapai!" : Math.floor(pct) + "% siap";
+      if (!editingGoal) {
+        view.hidden = false; form.hidden = true;
+        $("goalName").textContent = g.name || "Sasaran saya";
+        var gl = $("goalLeft");
+        gl.textContent = done ? "Sasaran tercapai!" : "Lagi " + money(tgt - saved);
+        gl.className = "today-left";
+        $("goalFill").style.width = pct + "%";
+        $("goalFill").className = "fill" + (done ? " done" : "");
+        $("goalSaved").textContent = "Terkumpul " + money(saved);
+        $("goalTarget").textContent = "Sasaran " + money(tgt);
+        var gt = $("goalTrack");
+        gt.setAttribute("aria-valuenow", String(Math.round(pct)));
+        gt.setAttribute("aria-valuemin", "0");
+        gt.setAttribute("aria-valuemax", "100");
+        return;
+      }
     } else {
-      view.hidden = true; form.hidden = false;
-      $("goalCancel").hidden = !g;
+      sub.textContent = "Belum ditetapkan";
     }
+    view.hidden = true; form.hidden = false;
+    $("goalCancel").hidden = !g;
   }
 
   function renderMonth() {
@@ -607,7 +694,7 @@ details.day > summary::-webkit-details-marker { display: none; }
         ? "Kau dah overspent setakat ni. Belanja bawah had untuk tampung balik."
         : "Setiap hari yang belanja kurang dari had, bakinya masuk sini. Kalau lebih, ditolak.";
 
-    // streak
+    // streak (shown in the summary screen)
     var st = calcStreaks();
     $("streakNow").textContent = st.cur + " hari";
     $("streakBest").textContent = st.best + " hari";
@@ -615,6 +702,11 @@ details.day > summary::-webkit-details-marker { display: none; }
     $("streakNote").textContent = (tdy && dayDelta(tdy) < 0)
       ? "Hari ni lebih had, jadi streak bermula semula esok."
       : "Hari yang belanja dalam had bersambung jadi streak. Hari yang tak diisi akan putuskan streak.";
+
+    // menu sub-labels on the home screen
+    $("navSubHist").textContent = dates.length + " hari rekod";
+    $("navSubSum").textContent = "Streak " + st.cur + " hari";
+    $("navSubSet").textContent = "Had " + money(sen(state.limit));
 
     // today
     var td = state.days[t];
@@ -649,7 +741,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     if (dates.length) {
       var miss = 0, cur = dates[0], guard = 0;
       while (cur < t && guard++ < 3700) { if (!state.days[cur]) miss++; cur = addDays(cur, 1); }
-      if (miss > 0) { hint.hidden = false; hint.textContent = miss + " hari belum diisi sejak rekod pertama. Hari kosong tak dikira dalam baki. Pilih tarikh lain di atas kalau nak isi."; }
+      if (miss > 0) { hint.hidden = false; hint.textContent = miss + " hari belum diisi sejak rekod pertama. Hari kosong tak dikira dalam baki. Di skrin utama, pilih tarikh lain kalau nak isi."; }
       else hint.hidden = true;
     } else hint.hidden = true;
 
@@ -657,7 +749,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     var wrap = $("days");
     wrap.textContent = "";
     if (!dates.length) {
-      wrap.appendChild(h("p", "empty", "Belum ada rekod. Masukkan belanja pertama kau di atas, dan baki terkumpul akan mula dikira."));
+      wrap.appendChild(h("p", "empty", "Belum ada rekod. Masukkan belanja pertama kau di skrin utama, dan baki terkumpul akan mula dikira."));
       return;
     }
     dates.slice().reverse().forEach(function (d) {
@@ -713,7 +805,9 @@ details.day > summary::-webkit-details-marker { display: none; }
   document.addEventListener("click", function (e) {
     var b = e.target.closest ? e.target.closest("button") : null;
     if (!b) return;
-    if (b.dataset.del) removeItem(b.dataset.date, b.dataset.del);
+    if (b.dataset.go) go(b.dataset.go);
+    else if (b.dataset.back) goBack();
+    else if (b.dataset.del) removeItem(b.dataset.date, b.dataset.del);
     else if (b.dataset.edit) {
       editing = { date: b.dataset.date, id: b.dataset.edit };
       render();
@@ -835,7 +929,8 @@ details.day > summary::-webkit-details-marker { display: none; }
   });
   $("resetYes").addEventListener("click", resetAll);
 
-  /* refresh when the app comes back to the screen (new day, etc.) */
+  /* navigation + refresh when the app comes back to the screen (new day, etc.) */
+  window.addEventListener("hashchange", route);
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden && !editing && !editingGoal) { $("dt").max = todayStr(); render(); }
   });
@@ -843,8 +938,9 @@ details.day > summary::-webkit-details-marker { display: none; }
   /* ---------- init ---------- */
   loadLocal();
   viewMonth = todayStr().slice(0, 7);
-  render();
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   $("storeNote").textContent = "Disimpan dalam telefon ni sahaja. Guna Eksport untuk sandaran.";
+  route();
 })();
 </script>
 </body>

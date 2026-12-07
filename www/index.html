@@ -92,7 +92,7 @@ body {
 .nav-btn .t { font-weight: 600; font-size: 15px; }
 .nav-btn .s { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 500; color: var(--muted); overflow-wrap: anywhere; }
 
-/* Stats (streak + monthly) */
+/* Stats (streak, monthly, commitments) */
 .streak { display: flex; flex-direction: column; gap: 8px; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -100,6 +100,11 @@ body {
 .stat .v.pos { color: var(--good); }
 .stat .v.neg { color: var(--bad); }
 .stats .empty { grid-column: 1 / -1; padding: 4px 0; }
+
+/* Daily allowance highlight */
+.daily { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+.daily .big { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; font-size: clamp(2rem, 11vw, 2.8rem); line-height: 1.05; letter-spacing: -0.02em; color: var(--accent); overflow-wrap: anywhere; }
+.daily .hint { margin: 0; }
 
 /* Cards */
 .card, .today { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
@@ -111,10 +116,9 @@ body {
 .track { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
 .fill { height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width 0.25s ease; }
 .fill.over { background: var(--bad); }
-.fill.done { background: var(--good); }
 .meter-row { display: flex; justify-content: space-between; gap: 12px; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); margin-top: -8px; }
 
-form, .goal-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+form, .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field.full { grid-column: 1 / -1; }
 input[type="text"], input[type="number"], input[type="date"] {
@@ -140,26 +144,16 @@ button:disabled { opacity: 0.35; cursor: default; }
 .item .name { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
 .item .name.none { color: var(--muted); }
 .item .amount { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 500; }
+.item .idx { font-family: var(--font-num); color: var(--muted); min-width: 22px; }
 .x { min-height: 36px; min-width: 36px; padding: 0; background: none; border: none; color: var(--muted); font-size: 18px; line-height: 1; }
 .x.pen { display: inline-flex; align-items: center; justify-content: center; }
 .item.edit { flex-wrap: wrap; }
 .item.edit .edit-name { flex: 1 1 100%; }
 .item.edit .edit-amt { flex: 1 1 110px; }
 
-/* Goal */
-.goal-view { display: flex; flex-direction: column; gap: 14px; }
-.goal-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.goal-name { font-weight: 600; overflow-wrap: anywhere; }
-
 /* Month nav */
 .month-nav { display: flex; align-items: center; gap: 8px; }
 .m-label { font-weight: 600; min-width: 112px; text-align: center; }
-
-/* Limit row */
-.limit { display: flex; flex-direction: column; gap: 8px; }
-.limit-row { display: flex; gap: 10px; align-items: stretch; }
-.limit-row input { flex: 1; }
-.limit small { color: var(--muted); }
 
 /* History */
 .hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
@@ -188,7 +182,7 @@ details.day > summary::-webkit-details-marker { display: none; }
 
 .foot { color: var(--muted); font-size: 12.5px; }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: calc(100vw - 32px); z-index: 20; }
-@media (max-width: 380px) { form, .goal-form { grid-template-columns: 1fr; } }
+@media (max-width: 380px) { form, .fgrid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
 </style>
 </head>
@@ -213,6 +207,7 @@ details.day > summary::-webkit-details-marker { display: none; }
         <div class="track" role="progressbar" aria-label="Belanja hari ni berbanding had" id="track"><div class="fill" id="fill"></div></div>
       </div>
       <div class="meter-row"><span id="spentTxt">Belanja RM 0.00</span><span id="limitTxt">Had RM 35.00</span></div>
+      <p class="hint" id="cycleHint" style="margin:-6px 0 0" hidden></p>
 
       <form id="addForm" autocomplete="off" novalidate>
         <div class="field">
@@ -241,7 +236,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     <nav class="nav" aria-label="Menu">
       <button class="nav-btn" type="button" data-go="sejarah"><span class="t">Sejarah</span><span class="s" id="navSubHist"></span></button>
       <button class="nav-btn" type="button" data-go="ringkasan"><span class="t">Ringkasan bulan</span><span class="s" id="navSubSum"></span></button>
-      <button class="nav-btn" type="button" data-go="sasaran"><span class="t">Sasaran</span><span class="s" id="navSubGoal"></span></button>
+      <button class="nav-btn" type="button" data-go="komitmen"><span class="t">Komitmen bulanan</span><span class="s" id="navSubCm"></span></button>
       <button class="nav-btn" type="button" data-go="tetapan"><span class="t">Tetapan</span><span class="s" id="navSubSet"></span></button>
     </nav>
   </main>
@@ -286,39 +281,60 @@ details.day > summary::-webkit-details-marker { display: none; }
     </section>
   </section>
 
-  <!-- ===== SASARAN ===== -->
-  <section class="screen" id="scr-sasaran" data-screen="sasaran" hidden>
+  <!-- ===== KOMITMEN BULANAN ===== -->
+  <section class="screen" id="scr-komitmen" data-screen="komitmen" hidden>
     <div class="topbar">
       <button class="back" type="button" data-back="1" aria-label="Kembali ke skrin utama">‹ Kembali</button>
-      <h2>Sasaran simpanan</h2>
+      <h2>Komitmen bulanan</h2>
     </div>
-    <section class="card" aria-label="Sasaran simpanan">
-      <div class="goal-view" id="goalView" hidden>
-        <div class="goal-top">
-          <span class="goal-name" id="goalName"></span>
-          <span class="today-left" id="goalLeft"></span>
-        </div>
-        <div class="track" role="progressbar" aria-label="Kemajuan sasaran simpanan" id="goalTrack"><div class="fill" id="goalFill"></div></div>
-        <div class="meter-row"><span id="goalSaved"></span><span id="goalTarget"></span></div>
-        <div class="row">
-          <button class="btn-ghost" type="button" id="goalEdit">Tukar sasaran</button>
-          <button class="btn-ghost" type="button" id="goalDel">Padam sasaran</button>
-        </div>
-      </div>
-      <div class="goal-form" id="goalForm" hidden>
-        <div class="field full">
-          <label class="label" for="goalNameIn">Nama sasaran</label>
-          <input id="goalNameIn" type="text" maxlength="40" placeholder="Contoh: Telefon baru" autocomplete="off">
-        </div>
-        <div class="field full">
-          <label class="label" for="goalAmtIn">Jumlah sasaran (RM)</label>
-          <input class="amt" id="goalAmtIn" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
-        </div>
-        <button class="btn-primary" type="button" id="goalSave">Simpan sasaran</button>
-        <button class="btn-ghost" type="button" id="goalCancel" hidden>Batal</button>
-      </div>
+
+    <div class="stats">
+      <div class="stat"><span class="label">Total komitmen</span><span class="v" id="cmTotal">RM 0.00</span></div>
+      <div class="stat"><span class="label">Baki lepas bayar</span><span class="v" id="cmLeft">—</span></div>
+    </div>
+
+    <section class="daily" aria-label="Belanja harian">
+      <span class="label">Belanja harian</span>
+      <span class="big" id="cmDaily">—</span>
+      <p class="hint" id="cmExplain"></p>
     </section>
-    <p class="hint">Kemajuan sasaran dikira daripada baki terkumpul kau. Kalau baki jatuh bawah RM 0, kemajuan kekal di 0.</p>
+
+    <section class="card" aria-labelledby="salTitle">
+      <div class="sec-head"><h2 id="salTitle">Gaji</h2></div>
+      <div class="fgrid">
+        <div class="field full">
+          <label class="label" for="salAmt">Gaji bulanan (RM)</label>
+          <input class="amt" id="salAmt" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="label" for="salPay">Tarikh gaji masuk</label>
+          <input id="salPay" type="date">
+        </div>
+        <div class="field">
+          <label class="label" for="salNext">Gaji seterusnya</label>
+          <input id="salNext" type="date">
+        </div>
+        <button class="btn-primary" type="button" id="salSave">Simpan gaji</button>
+      </div>
+      <p class="hint" style="margin:0">Belanja bermula sehari selepas gaji masuk, dan tarikh gaji seterusnya turut dikira.</p>
+    </section>
+
+    <section class="card" aria-labelledby="cmTitle">
+      <div class="sec-head"><h2 id="cmTitle">Senarai komitmen</h2></div>
+      <p class="empty" id="cmEmpty" style="padding:0">Belum ada komitmen. Tambah di bawah, contohnya sewa rumah atau pinjaman.</p>
+      <ul class="items" id="cmList"></ul>
+      <form id="cmForm" autocomplete="off" novalidate>
+        <div class="field full">
+          <label class="label" for="cmName">Nama komitmen</label>
+          <input id="cmName" type="text" maxlength="40" placeholder="Contoh: Sewa rumah">
+        </div>
+        <div class="field full">
+          <label class="label" for="cmAmt">Jumlah (RM)</label>
+          <input class="amt" id="cmAmt" type="text" inputmode="decimal" placeholder="0.00">
+        </div>
+        <button class="btn-primary" type="submit">Tambah komitmen</button>
+      </form>
+    </section>
   </section>
 
   <!-- ===== TETAPAN ===== -->
@@ -327,15 +343,6 @@ details.day > summary::-webkit-details-marker { display: none; }
       <button class="back" type="button" data-back="1" aria-label="Kembali ke skrin utama">‹ Kembali</button>
       <h2>Tetapan</h2>
     </div>
-
-    <section class="card limit" aria-labelledby="limTitle">
-      <div class="label" id="limTitle">Had harian</div>
-      <div class="limit-row">
-        <input class="amt" id="limitIn" type="text" inputmode="decimal" aria-labelledby="limTitle">
-        <button class="btn-ghost" type="button" id="limitBtn">Simpan had</button>
-      </div>
-      <small>Tukar had hanya terpakai untuk hari ni dan seterusnya. Hari-hari lepas kekal ikut had masa tu.</small>
-    </section>
 
     <section class="card backup" aria-labelledby="bkTitle">
       <div class="label" id="bkTitle">Sandaran data</div>
@@ -358,7 +365,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     <section class="card reset" aria-label="Reset">
       <button class="btn-danger" type="button" id="resetBtn">Reset semua data</button>
       <div class="confirm-box" id="resetConfirm" role="alert" hidden>
-        <p>Semua rekod, sejarah, sasaran dan had harian akan dipadam dan tak boleh dipulihkan. Teruskan?</p>
+        <p>Semua rekod, sejarah, gaji dan komitmen akan dipadam dan tak boleh dipulihkan. Teruskan?</p>
         <div class="confirm-actions">
           <button class="btn-danger solid" type="button" id="resetYes">Ya, padam semua</button>
           <button class="btn-ghost" type="button" id="resetNo">Batal</button>
@@ -374,23 +381,33 @@ details.day > summary::-webkit-details-marker { display: none; }
 
 <script>
 (function () {
-  var DEFAULT_LIMIT = 35;
+  var DEFAULT_LIMIT = 35;            // only used when no salary cycle is active
   var LS_KEY = "baki-harian-plus-v1";
-  var SCREENS = ["sejarah", "ringkasan", "sasaran", "tetapan"];
-  var state = { limit: DEFAULT_LIMIT, days: {}, goal: null };
+  var SCREENS = ["sejarah", "ringkasan", "komitmen", "tetapan"];
+  var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  var state = { limit: DEFAULT_LIMIT, days: {}, salary: null, commitments: [] };
   var openDays = {};
-  var editing = null;
-  var editingGoal = false;
+  var editing = null;      // history/today item being edited
+  var editingC = null;     // commitment id being edited
   var viewMonth = null;
   var pendingImport = null;
   var toastTimer = null;
 
   function $(id) { return document.getElementById(id); }
   function pad(n) { return String(n).padStart(2, "0"); }
+  function r2(x) { return Math.round(Number(x) * 100) / 100; }
   function fmtDate(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
   function todayStr() { return fmtDate(new Date()); }
   function addDays(s, n) { var p = s.split("-").map(Number); return fmtDate(new Date(p[0], p[1] - 1, p[2] + n)); }
   function parseDate(s) { var p = s.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function daysBetween(a, b) {
+    var pa = a.split("-").map(Number), pb = b.split("-").map(Number);
+    return Math.round((Date.UTC(pb[0], pb[1] - 1, pb[2]) - Date.UTC(pa[0], pa[1] - 1, pa[2])) / 86400000);
+  }
+  function shortDate(s) {
+    try { return parseDate(s).toLocaleDateString("ms-MY", { day: "numeric", month: "short" }); }
+    catch (e) { return s; }
+  }
   function shiftMonth(mk, n) { var p = mk.split("-").map(Number); var d = new Date(p[0], p[1] - 1 + n, 1); return d.getFullYear() + "-" + pad(d.getMonth() + 1); }
   function monthLabel(mk) {
     var p = mk.split("-").map(Number);
@@ -419,6 +436,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     catch (e) { return s; }
   }
   function sumSen(items) { var t = 0; for (var i = 0; i < items.length; i++) t += sen(items[i].a); return t; }
+  // how a day went: that day's limit minus what was spent (chips, streaks, Baki terkumpul)
   function dayDelta(dy) { return sen(dy.limit) - sumSen(dy.items); }
 
   function toast(msg) {
@@ -428,19 +446,53 @@ details.day > summary::-webkit-details-marker { display: none; }
     toastTimer = setTimeout(function () { t.hidden = true; }, 4000);
   }
 
+  /* ---------- salary cycle and daily allowance ---------- */
+  function totalCommitSen() {
+    var t = 0;
+    state.commitments.forEach(function (c) { t += sen(c.amount); });
+    return t;
+  }
+  // cycle = from the day AFTER payday up to and including the next salary date
+  function cycle() {
+    var s = state.salary;
+    if (!s || !(s.amount > 0) || !s.payDate || !s.nextDate) return null;
+    var start = addDays(s.payDate, 1), end = s.nextDate;
+    if (end < start) return null;
+    return { start: start, end: end, total: daysBetween(start, end) + 1 };
+  }
+  function poolSen() { return state.salary ? sen(state.salary.amount) - totalCommitSen() : 0; }
+  // daily limit (in sen) = (salary - commitments) / all days in the cycle. Spending does not affect it.
+  function allowanceFor(date) {
+    var cyc = cycle();
+    if (!cyc || date < cyc.start || date > cyc.end) return null;
+    return Math.max(0, Math.round(poolSen() / cyc.total));
+  }
+  // limit (in RM) to store on a day record; falls back to the default when no cycle covers that date
+  function limitFor(date) {
+    var a = allowanceFor(date);
+    return a == null ? state.limit : a / 100;
+  }
+
   /* ---------- screens (home + sub-screens via #hash so the phone's back button works) ---------- */
   function currentScreen() {
     var s = location.hash.replace("#", "");
     return SCREENS.indexOf(s) >= 0 ? s : "home";
   }
+  function fillSalaryForm() {
+    var s = state.salary;
+    $("salAmt").value = s ? r2(s.amount).toFixed(2) : "";
+    $("salPay").value = s ? s.payDate : "";
+    $("salNext").value = s ? s.nextDate : "";
+  }
   function route() {
     var cur = currentScreen();
     var all = document.querySelectorAll(".screen");
     for (var i = 0; i < all.length; i++) all[i].hidden = all[i].dataset.screen !== cur;
-    editing = null; editingGoal = false; pendingImport = null;
+    editing = null; editingC = null; pendingImport = null;
     $("importConfirm").hidden = true;
     $("resetConfirm").hidden = true;
     $("resetBtn").hidden = false;
+    fillSalaryForm();
     render();
     window.scrollTo(0, 0);
   }
@@ -461,29 +513,40 @@ details.day > summary::-webkit-details-marker { display: none; }
     if (!v || typeof v !== "object" || !v.days || typeof v.days !== "object") return null;
     var limit = Number(v.limit);
     if (!(limit > 0) || limit >= 1000000) limit = DEFAULT_LIMIT;
-    limit = Math.round(limit * 100) / 100;
+    limit = r2(limit);
     var days = {};
     Object.keys(v.days).forEach(function (d) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      if (!DATE_RE.test(d)) return;
       var dy = v.days[d];
       if (!dy || !Array.isArray(dy.items)) return;
       var dl = Number(dy.limit);
-      if (!(dl > 0) || dl >= 1000000) dl = limit;
-      var items = [];
+      if (!(dl >= 0) || dl >= 1000000) dl = limit;
+      var out = { limit: r2(dl), items: [] };
       dy.items.forEach(function (it) {
         if (!it) return;
         var a = Number(it.a);
         if (!(a > 0) || a >= 1000000) return;
-        items.push({ id: String(it.id || uid()), a: Math.round(a * 100) / 100, n: String(it.n || "").slice(0, 60) });
+        out.items.push({ id: String(it.id || uid()), a: r2(a), n: String(it.n || "").slice(0, 60) });
       });
-      days[d] = { limit: Math.round(dl * 100) / 100, items: items };
+      days[d] = out;
     });
-    var goal = null;
-    if (v.goal && typeof v.goal === "object") {
-      var tg = Number(v.goal.target);
-      if (tg > 0 && tg < 100000000) goal = { name: String(v.goal.name || "").slice(0, 40), target: Math.round(tg * 100) / 100 };
+    var salary = null;
+    if (v.salary && typeof v.salary === "object") {
+      var sa = Number(v.salary.amount);
+      if (sa > 0 && sa < 1000000000 && DATE_RE.test(String(v.salary.payDate)) && DATE_RE.test(String(v.salary.nextDate))) {
+        salary = { amount: r2(sa), payDate: String(v.salary.payDate), nextDate: String(v.salary.nextDate) };
+      }
     }
-    return { limit: limit, days: days, goal: goal };
+    var commitments = [];
+    if (Array.isArray(v.commitments)) {
+      v.commitments.forEach(function (c) {
+        if (!c) return;
+        var a = Number(c.amount);
+        if (!(a > 0) || a >= 1000000000) return;
+        commitments.push({ id: String(c.id || uid()), name: String(c.name || "").slice(0, 40), amount: r2(a) });
+      });
+    }
+    return { limit: limit, days: days, salary: salary, commitments: commitments };
   }
 
   /* ---------- persistence ---------- */
@@ -501,24 +564,25 @@ details.day > summary::-webkit-details-marker { display: none; }
     if (day) state.days[date] = day; else delete state.days[date];
     saveLocal(); render();
   }
+  function mk(limit, items) { return { limit: limit, items: items }; }
 
   /* ---------- expense actions ---------- */
   function addItem(date, amount, note) {
     var cur = state.days[date];
     var items = (cur ? cur.items.slice() : []);
-    items.push({ id: uid(), a: Math.round(amount * 100) / 100, n: note });
-    setDay(date, { limit: cur ? cur.limit : state.limit, items: items });
+    items.push({ id: uid(), a: r2(amount), n: note });
+    setDay(date, mk(cur ? cur.limit : limitFor(date), items));
   }
   function removeItem(date, id) {
     var cur = state.days[date]; if (!cur) return;
-    setDay(date, { limit: cur.limit, items: cur.items.filter(function (it) { return it.id !== id; }) });
+    setDay(date, mk(cur.limit, cur.items.filter(function (it) { return it.id !== id; })));
   }
   function updateItem(date, id, amount, note) {
     var cur = state.days[date]; if (!cur) return;
     var items = cur.items.map(function (it) {
-      return it.id === id ? { id: it.id, a: Math.round(amount * 100) / 100, n: note } : it;
+      return it.id === id ? { id: it.id, a: r2(amount), n: note } : it;
     });
-    setDay(date, { limit: cur.limit, items: items });
+    setDay(date, mk(cur.limit, items));
   }
   function saveEdit(b) {
     var li = b.closest("li");
@@ -530,16 +594,34 @@ details.day > summary::-webkit-details-marker { display: none; }
     updateItem(b.dataset.date, b.dataset.save, a, note);
   }
   function resetAll() {
-    state = { limit: DEFAULT_LIMIT, days: {}, goal: null };
-    openDays = {}; editing = null; editingGoal = false; pendingImport = null; viewMonth = null;
+    state = { limit: DEFAULT_LIMIT, days: {}, salary: null, commitments: [] };
+    openDays = {}; editing = null; editingC = null; pendingImport = null; viewMonth = null;
     try { localStorage.removeItem(LS_KEY); } catch (e) {}
     $("days").textContent = "";
     $("dataBox").value = "";
     $("importConfirm").hidden = true;
     $("resetConfirm").hidden = true;
     $("resetBtn").hidden = false;
+    fillSalaryForm();
     render();
     toast("Semua data dah dipadam. Mula baru.");
+  }
+
+  /* ---------- commitment actions ---------- */
+  function saveCommitEdit(b) {
+    var li = b.closest("li");
+    var nameEl = li.querySelector(".ce-name");
+    var amtEl = li.querySelector(".ce-amt");
+    var name = nameEl.value.trim();
+    var a = parseAmount(amtEl.value);
+    if (!name) { toast("Masukkan nama komitmen."); nameEl.focus(); return; }
+    if (!(a > 0) || a >= 1000000000) { toast("Masukkan jumlah lebih dari RM 0."); amtEl.focus(); return; }
+    var id = b.dataset.csave;
+    state.commitments = state.commitments.map(function (c) {
+      return c.id === id ? { id: c.id, name: name.slice(0, 40), amount: r2(a) } : c;
+    });
+    editingC = null;
+    saveLocal(); render();
   }
 
   /* ---------- streaks ---------- */
@@ -575,7 +657,7 @@ details.day > summary::-webkit-details-marker { display: none; }
         nm.placeholder = "Untuk apa"; nm.setAttribute("aria-label", "Nama belanja");
         var am = h("input", "amt edit-amt");
         am.type = "text"; am.inputMode = "decimal";
-        am.value = (Math.round(Number(it.a) * 100) / 100).toFixed(2);
+        am.value = r2(it.a).toFixed(2);
         am.setAttribute("aria-label", "Jumlah (RM)");
         var ok = h("button", "btn-primary", "Simpan");
         ok.type = "button"; ok.dataset.save = it.id; ok.dataset.date = date;
@@ -602,37 +684,75 @@ details.day > summary::-webkit-details-marker { display: none; }
     });
   }
 
-  function renderGoal(bal) {
-    var g = state.goal;
-    var view = $("goalView"), form = $("goalForm");
-    var sub = $("navSubGoal");
-    if (g) {
-      var tgt = sen(g.target);
-      var saved = Math.max(0, bal);
-      var done = saved >= tgt;
-      var pct = tgt > 0 ? Math.min(100, (saved / tgt) * 100) : 0;
-      sub.textContent = done ? "Tercapai!" : Math.floor(pct) + "% siap";
-      if (!editingGoal) {
-        view.hidden = false; form.hidden = true;
-        $("goalName").textContent = g.name || "Sasaran saya";
-        var gl = $("goalLeft");
-        gl.textContent = done ? "Sasaran tercapai!" : "Lagi " + money(tgt - saved);
-        gl.className = "today-left";
-        $("goalFill").style.width = pct + "%";
-        $("goalFill").className = "fill" + (done ? " done" : "");
-        $("goalSaved").textContent = "Terkumpul " + money(saved);
-        $("goalTarget").textContent = "Sasaran " + money(tgt);
-        var gt = $("goalTrack");
-        gt.setAttribute("aria-valuenow", String(Math.round(pct)));
-        gt.setAttribute("aria-valuemin", "0");
-        gt.setAttribute("aria-valuemax", "100");
-        return;
-      }
+  function renderCommit() {
+    var t = todayStr();
+    var cyc = cycle();
+    var totalC = totalCommitSen();
+    $("cmTotal").textContent = money(totalC);
+
+    var leftEl = $("cmLeft"), dailyEl = $("cmDaily"), ex = $("cmExplain");
+    var s = state.salary;
+    if (!s) {
+      leftEl.textContent = "—"; leftEl.className = "v";
+      dailyEl.textContent = "—";
+      ex.textContent = "Isi gaji dan tarikh di bawah untuk kira belanja harian.";
     } else {
-      sub.textContent = "Belum ditetapkan";
+      var pool = sen(s.amount) - totalC;
+      leftEl.textContent = (pool < 0 ? "−" : "") + money(pool);
+      leftEl.className = "v" + (pool < 0 ? " neg" : "");
+      if (!cyc) {
+        dailyEl.textContent = "—";
+        ex.textContent = "Tarikh gaji seterusnya mesti selepas tarikh gaji masuk.";
+      } else if (t > cyc.end) {
+        dailyEl.textContent = "—";
+        ex.textContent = "Tarikh gaji seterusnya (" + shortDate(cyc.end) + ") dah lepas. Kemas kini tarikh gaji di bawah.";
+      } else {
+        dailyEl.textContent = money(allowanceFor(cyc.start));
+        if (pool <= 0) {
+          ex.textContent = "Komitmen sama atau lebih daripada gaji, jadi tiada baki untuk belanja harian.";
+        } else {
+          ex.textContent = money(pool) + " ÷ " + cyc.total + " hari (" + shortDate(cyc.start) + " – " + shortDate(cyc.end) + ")."
+            + (t < cyc.start ? " Mula " + shortDate(cyc.start) + "." : " Berubah bila gaji atau komitmen berubah, dan hari-hari lepas dalam kitaran ni turut dikira semula.");
+        }
+      }
     }
-    view.hidden = true; form.hidden = false;
-    $("goalCancel").hidden = !g;
+
+    // commitment list
+    var ul = $("cmList");
+    ul.textContent = "";
+    $("cmEmpty").hidden = state.commitments.length > 0;
+    state.commitments.forEach(function (c, i) {
+      var isEdit = editingC === c.id;
+      var li = h("li", isEdit ? "item edit" : "item");
+      if (isEdit) {
+        var nm = h("input", "ce-name edit-name");
+        nm.type = "text"; nm.maxLength = 40; nm.value = c.name;
+        nm.setAttribute("aria-label", "Nama komitmen");
+        var am = h("input", "amt ce-amt edit-amt");
+        am.type = "text"; am.inputMode = "decimal"; am.value = r2(c.amount).toFixed(2);
+        am.setAttribute("aria-label", "Jumlah (RM)");
+        var ok = h("button", "btn-primary", "Simpan");
+        ok.type = "button"; ok.dataset.csave = c.id;
+        var no = h("button", "btn-ghost", "Batal");
+        no.type = "button"; no.dataset.ccancel = "1";
+        li.appendChild(nm); li.appendChild(am); li.appendChild(ok); li.appendChild(no);
+      } else {
+        li.appendChild(h("span", "idx", (i + 1) + "."));
+        li.appendChild(h("span", "name", c.name || "Tanpa nama"));
+        li.appendChild(h("span", "amount", money(sen(c.amount))));
+        var pen = h("button", "x pen");
+        pen.type = "button"; pen.innerHTML = PEN_SVG;
+        pen.setAttribute("aria-label", "Edit " + c.name);
+        pen.dataset.cedit = c.id;
+        li.appendChild(pen);
+        var del = h("button", "x", "×");
+        del.type = "button";
+        del.setAttribute("aria-label", "Padam " + c.name);
+        del.dataset.cdel = c.id;
+        li.appendChild(del);
+      }
+      ul.appendChild(li);
+    });
   }
 
   function renderMonth() {
@@ -651,9 +771,8 @@ details.day > summary::-webkit-details-marker { display: none; }
     dates.forEach(function (d) {
       if (d.slice(0, 7) !== viewMonth) return;
       var dy = state.days[d];
-      var sp = sumSen(dy.items);
-      n++; spent += sp; net += sen(dy.limit) - sp;
-      if (sen(dy.limit) - sp >= 0) ok++;
+      n++; spent += sumSen(dy.items); net += dayDelta(dy);
+      if (dayDelta(dy) >= 0) ok++;
     });
     var box = $("monStats");
     box.textContent = "";
@@ -681,6 +800,19 @@ details.day > summary::-webkit-details-marker { display: none; }
     }
 
     var t = todayStr();
+
+    // while a salary cycle is running, every recorded day in it uses the current daily limit.
+    // Once the cycle is over, its days stay as they were.
+    var cycNow = cycle();
+    if (cycNow && t <= cycNow.end) {
+      var curLim = Math.max(0, Math.round(poolSen() / cycNow.total)) / 100;
+      var changed = false;
+      Object.keys(state.days).forEach(function (d) {
+        if (d >= cycNow.start && d <= cycNow.end && state.days[d].limit !== curLim) { state.days[d].limit = curLim; changed = true; }
+      });
+      if (changed) saveLocal();
+    }
+
     var dates = Object.keys(state.days).sort();
     var bal = 0;
     dates.forEach(function (d) { bal += dayDelta(state.days[d]); });
@@ -704,13 +836,16 @@ details.day > summary::-webkit-details-marker { display: none; }
       : "Hari yang belanja dalam had bersambung jadi streak. Hari yang tak diisi akan putuskan streak.";
 
     // menu sub-labels on the home screen
+    var cyc = cycle();
     $("navSubHist").textContent = dates.length + " hari rekod";
     $("navSubSum").textContent = "Streak " + st.cur + " hari";
-    $("navSubSet").textContent = "Had " + money(sen(state.limit));
+    $("navSubSet").textContent = "Sandaran & reset";
+    if (cyc && t <= cyc.end) $("navSubCm").textContent = "Harian " + money(allowanceFor(cyc.start));
+    else $("navSubCm").textContent = state.salary ? "Kemas kini tarikh" : "Belum ditetapkan";
 
     // today
     var td = state.days[t];
-    var lim = td ? td.limit : state.limit;
+    var lim = td ? td.limit : limitFor(t);
     var spent = td ? sumSen(td.items) : 0;
     var left = sen(lim) - spent;
     $("spentTxt").textContent = "Belanja " + money(spent);
@@ -725,15 +860,21 @@ details.day > summary::-webkit-details-marker { display: none; }
     $("track").setAttribute("aria-valuemin", "0");
     $("track").setAttribute("aria-valuemax", "100");
 
+    // hint under the meter when the daily amount is not coming from a salary cycle
+    var ch = $("cycleHint");
+    if (!state.salary) { ch.hidden = false; ch.textContent = "Belum set gaji. Guna had " + money(sen(DEFAULT_LIMIT)) + " buat masa ni. Tetapkan di Komitmen bulanan."; }
+    else if (!cyc) { ch.hidden = false; ch.textContent = "Tarikh gaji seterusnya tak sah. Semak di Komitmen bulanan."; }
+    else if (t > cyc.end) { ch.hidden = false; ch.textContent = "Tarikh gaji seterusnya dah lepas. Kemas kini di Komitmen bulanan."; }
+    else if (t < cyc.start) { ch.hidden = false; ch.textContent = "Belanja harian baru mula " + shortDate(cyc.start) + "."; }
+    else ch.hidden = true;
+
     $("quietRow").hidden = !!td;
     itemList($("todayItems"), t, td || { items: [] });
 
-    var li = $("limitIn");
-    if (document.activeElement !== li) li.value = (Math.round(state.limit * 100) / 100).toFixed(2);
     $("dt").max = t;
     if (!$("dt").value) $("dt").value = t;
 
-    renderGoal(bal);
+    renderCommit();
     renderMonth();
 
     // missing days hint
@@ -790,17 +931,7 @@ details.day > summary::-webkit-details-marker { display: none; }
   });
   $("zeroBtn").addEventListener("click", function () {
     var t = todayStr();
-    if (!state.days[t]) setDay(t, { limit: state.limit, items: [] });
-  });
-  $("limitBtn").addEventListener("click", function () {
-    var v = parseAmount($("limitIn").value);
-    if (!(v > 0) || v >= 1000000) { toast("Masukkan had harian yang sah."); return; }
-    v = Math.round(v * 100) / 100;
-    state.limit = v;
-    var t = todayStr(), cur = state.days[t];
-    if (cur) setDay(t, { limit: v, items: cur.items });
-    else { saveLocal(); render(); }
-    toast("Had harian ditukar kepada " + money(sen(v)) + ".");
+    if (!state.days[t]) setDay(t, mk(limitFor(t), []));
   });
   document.addEventListener("click", function (e) {
     var b = e.target.closest ? e.target.closest("button") : null;
@@ -816,13 +947,31 @@ details.day > summary::-webkit-details-marker { display: none; }
     else if (b.dataset.save) saveEdit(b);
     else if (b.dataset.cancel) { editing = null; render(); }
     else if (b.dataset.delday) { editing = null; delete openDays[b.dataset.delday]; setDay(b.dataset.delday, null); }
+    else if (b.dataset.cedit) {
+      editingC = b.dataset.cedit;
+      render();
+      var cf = document.querySelector(".ce-name"); if (cf) cf.focus();
+    }
+    else if (b.dataset.csave) saveCommitEdit(b);
+    else if (b.dataset.ccancel) { editingC = null; render(); }
+    else if (b.dataset.cdel) {
+      state.commitments = state.commitments.filter(function (c) { return c.id !== b.dataset.cdel; });
+      editingC = null;
+      saveLocal(); render();
+    }
   });
   document.addEventListener("keydown", function (e) {
     var t = e.target;
-    if (!editing || !t || !t.classList) return;
-    if (t.classList.contains("edit-name") || t.classList.contains("edit-amt")) {
-      if (e.key === "Enter") { e.preventDefault(); var s = t.closest("li").querySelector("[data-save]"); if (s) s.click(); }
-      else if (e.key === "Escape") { editing = null; render(); }
+    if (!t || !t.classList) return;
+    var isItemEdit = editing && (t.classList.contains("edit-name") || t.classList.contains("edit-amt")) && !t.classList.contains("ce-name") && !t.classList.contains("ce-amt");
+    var isCommitEdit = editingC && (t.classList.contains("ce-name") || t.classList.contains("ce-amt"));
+    if (!isItemEdit && !isCommitEdit) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      var s = t.closest("li").querySelector(isCommitEdit ? "[data-csave]" : "[data-save]");
+      if (s) s.click();
+    } else if (e.key === "Escape") {
+      editing = null; editingC = null; render();
     }
   });
   $("days").addEventListener("toggle", function (e) {
@@ -830,34 +979,28 @@ details.day > summary::-webkit-details-marker { display: none; }
     if (d) { if (e.target.open) openDays[d] = true; else delete openDays[d]; }
   }, true);
 
-  /* ---------- events: goal ---------- */
-  $("goalSave").addEventListener("click", function () {
-    var name = $("goalNameIn").value.trim();
-    var amt = parseAmount($("goalAmtIn").value);
-    if (!(amt > 0) || amt >= 100000000) { toast("Masukkan jumlah sasaran lebih dari RM 0."); $("goalAmtIn").focus(); return; }
-    state.goal = { name: name, target: Math.round(amt * 100) / 100 };
-    editingGoal = false;
-    $("goalNameIn").value = ""; $("goalAmtIn").value = "";
+  /* ---------- events: salary + commitments ---------- */
+  $("salSave").addEventListener("click", function () {
+    var a = parseAmount($("salAmt").value);
+    var p = $("salPay").value, n = $("salNext").value;
+    if (!(a > 0) || a >= 1000000000) { toast("Masukkan gaji bulanan lebih dari RM 0."); $("salAmt").focus(); return; }
+    if (!p) { toast("Pilih tarikh gaji masuk."); return; }
+    if (!n) { toast("Pilih tarikh gaji seterusnya."); return; }
+    if (n <= p) { toast("Tarikh gaji seterusnya mesti selepas tarikh gaji masuk."); return; }
+    state.salary = { amount: r2(a), payDate: p, nextDate: n };
     saveLocal(); render();
-    toast("Sasaran disimpan.");
+    toast("Gaji disimpan.");
   });
-  $("goalEdit").addEventListener("click", function () {
-    if (!state.goal) return;
-    $("goalNameIn").value = state.goal.name || "";
-    $("goalAmtIn").value = (Math.round(state.goal.target * 100) / 100).toFixed(2);
-    editingGoal = true;
-    render();
-    $("goalNameIn").focus();
-  });
-  $("goalCancel").addEventListener("click", function () {
-    editingGoal = false;
-    $("goalNameIn").value = ""; $("goalAmtIn").value = "";
-    render();
-  });
-  $("goalDel").addEventListener("click", function () {
-    state.goal = null; editingGoal = false;
+  $("cmForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var name = $("cmName").value.trim();
+    var a = parseAmount($("cmAmt").value);
+    if (!name) { toast("Masukkan nama komitmen."); $("cmName").focus(); return; }
+    if (!(a > 0) || a >= 1000000000) { toast("Masukkan jumlah lebih dari RM 0."); $("cmAmt").focus(); return; }
+    state.commitments.push({ id: uid(), name: name.slice(0, 40), amount: r2(a) });
+    $("cmName").value = ""; $("cmAmt").value = "";
     saveLocal(); render();
-    toast("Sasaran dipadam.");
+    $("cmName").focus();
   });
 
   /* ---------- events: month ---------- */
@@ -866,7 +1009,7 @@ details.day > summary::-webkit-details-marker { display: none; }
 
   /* ---------- events: backup ---------- */
   function buildExport() {
-    return JSON.stringify({ app: "baki-harian-plus", version: 1, exported: todayStr(), limit: state.limit, goal: state.goal, days: state.days });
+    return JSON.stringify({ app: "baki-harian-plus", version: 2, exported: todayStr(), limit: state.limit, salary: state.salary, commitments: state.commitments, days: state.days });
   }
   $("exportBtn").addEventListener("click", function () {
     var box = $("dataBox");
@@ -909,10 +1052,11 @@ details.day > summary::-webkit-details-marker { display: none; }
     if (!pendingImport) { $("importConfirm").hidden = true; return; }
     state = pendingImport;
     pendingImport = null;
-    openDays = {}; editing = null; editingGoal = false; viewMonth = null;
+    openDays = {}; editing = null; editingC = null; viewMonth = null;
     saveLocal();
     $("dataBox").value = "";
     $("importConfirm").hidden = true;
+    fillSalaryForm();
     render();
     toast("Data berjaya dipulihkan.");
   });
@@ -932,7 +1076,7 @@ details.day > summary::-webkit-details-marker { display: none; }
   /* navigation + refresh when the app comes back to the screen (new day, etc.) */
   window.addEventListener("hashchange", route);
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden && !editing && !editingGoal) { $("dt").max = todayStr(); render(); }
+    if (!document.hidden && !editing && !editingC) { $("dt").max = todayStr(); render(); }
   });
 
   /* ---------- init ---------- */

@@ -307,7 +307,7 @@ details.day > summary::-webkit-details-marker { display: none; }
 
     <section class="card" aria-labelledby="adTitle">
       <div class="sec-head"><h2 id="adTitle">Duit pendahuluan</h2></div>
-      <p class="hint" style="margin:0">Pinjam daripada duit hari-hari yang tinggal untuk tampung baki negatif, atau untuk mula kitaran dengan simpanan. Had harian dikurangkan sehingga tarikh gaji seterusnya.</p>
+      <p class="hint" style="margin:0">Pinjam daripada duit hari-hari yang tinggal untuk tampung baki negatif, atau untuk mula kitaran dengan simpanan. Had harian dikurangkan mulai esok sehingga tarikh gaji seterusnya. Had hari ni tak berubah.</p>
       <p class="hint" id="adOff" style="margin:0" hidden></p>
       <div id="adBody" style="display:flex;flex-direction:column;gap:16px">
         <div class="stats">
@@ -588,8 +588,9 @@ details.day > summary::-webkit-details-marker { display: none; }
   function advInfo() {
     var cyc = cycle(), t = todayStr();
     if (!cyc || t > cyc.end) return null;
-    var eff = t < cyc.start ? cyc.start : t;
-    var R = daysBetween(eff, cyc.end) + 1, remaining = 0;
+    var eff = addDays(t, 1);                       // the new limit starts tomorrow, so today's numbers stay put
+    if (eff < cyc.start) eff = cyc.start;
+    var R = eff > cyc.end ? 0 : daysBetween(eff, cyc.end) + 1, remaining = 0;
     for (var i = 0; i < R; i++) remaining += allowanceFor(addDays(eff, i));
     return { cyc: cyc, eff: eff, R: R, remaining: remaining, bal: totalBalSen() };
   }
@@ -931,7 +932,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     var balEl = $("adBal");
     balEl.textContent = signed(info.bal);
     balEl.className = "v" + (info.bal > 0 ? " pos" : info.bal < 0 ? " neg" : "");
-    $("adLeftLbl").textContent = "Duit tinggal (" + info.R + " hari)";
+    $("adLeftLbl").textContent = "Duit tinggal (" + info.R + " hari, mulai esok)";
     $("adLeft").textContent = money(info.remaining);
 
     var note = $("adNote"), fill = $("adFill");
@@ -941,7 +942,7 @@ details.day > summary::-webkit-details-marker { display: none; }
       note.hidden = false;
       note.textContent = need > 0
         ? "Baki negatif " + money(need) + " tak dapat ditutup sebab tiada duit tinggal sehingga gaji seterusnya. Kau perlu tambah duit luar."
-        : "Tiada duit tinggal untuk dipinjam sehingga tarikh gaji seterusnya.";
+        : "Tiada duit tinggal untuk dipinjam. Hari ni hari terakhir kitaran atau semua duit dah diperuntukkan.";
     } else if (need > 0) {
       fill.hidden = false;
       if (need <= info.remaining) {
@@ -996,7 +997,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     var curDaily = Math.round(info.remaining / info.R);
     var newDaily = Math.round((info.remaining - xs) / info.R);
     pv.textContent = "Baki terkumpul: " + signed(info.bal) + " → " + signed(info.bal + xs)
-      + "\nBelanja harian (" + info.R + " hari): " + money(curDaily) + " → " + money(newDaily);
+      + "\nBelanja harian mulai esok (" + info.R + " hari): " + money(curDaily) + " → " + money(newDaily);
     if (newDaily === 0) { warn.hidden = false; warn.textContent = "Belanja harian jadi RM 0.00. Kau tak boleh belanja apa-apa sehingga gaji seterusnya kalau nak kekal dalam had. Kau masih boleh teruskan."; }
     else if (newDaily < 1000) { warn.hidden = false; warn.textContent = "Awas: belanja harian jadi rendah (" + money(newDaily) + "). Kau masih boleh teruskan."; }
     btn.disabled = false;
@@ -1320,7 +1321,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     if (!(x > 0) || !addAdvance(x)) { toast("Jumlah pinjaman tak sah."); renderAdvPreview(); return; }
     $("adPanel").hidden = true; $("adAmt").value = "";
     render();
-    toast("Pendahuluan " + money(sen(x)) + " ditambah. Had harian dikurangkan.");
+    toast("Pendahuluan " + money(sen(x)) + " ditambah. Had harian dikurangkan mulai esok.");
   });
   $("adCancelYes").addEventListener("click", function () {
     var id = pendingAdv;

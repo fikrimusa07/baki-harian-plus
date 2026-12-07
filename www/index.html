@@ -185,6 +185,9 @@ details.day > summary::-webkit-details-marker { display: none; }
 .panel .row > button { flex: 1 1 120px; }
 .foot { color: var(--muted); font-size: 12.5px; }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: calc(100vw - 32px); z-index: 20; }
+.fgrid > .span { grid-column: 1 / -1; }
+.adprev { white-space: pre-line; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 13px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.adprev:empty { display: none; }
 @media (max-width: 380px) { form, .fgrid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
 </style>
@@ -302,6 +305,42 @@ details.day > summary::-webkit-details-marker { display: none; }
       <p class="hint" id="cmExplain"></p>
     </section>
 
+    <section class="card" aria-labelledby="adTitle">
+      <div class="sec-head"><h2 id="adTitle">Duit pendahuluan</h2></div>
+      <p class="hint" style="margin:0">Pinjam daripada duit hari-hari yang tinggal untuk tampung baki negatif, atau untuk mula kitaran dengan simpanan. Had harian dikurangkan sehingga tarikh gaji seterusnya.</p>
+      <p class="hint" id="adOff" style="margin:0" hidden></p>
+      <div id="adBody" style="display:flex;flex-direction:column;gap:16px">
+        <div class="stats">
+          <div class="stat"><span class="label">Baki terkumpul</span><span class="v" id="adBal">RM 0.00</span></div>
+          <div class="stat"><span class="label" id="adLeftLbl">Duit tinggal</span><span class="v" id="adLeft">RM 0.00</span></div>
+        </div>
+        <p class="hint" id="adNote" style="margin:0" hidden></p>
+        <button class="btn-ghost" type="button" id="adOpen">Pinjam duit pendahuluan</button>
+        <div class="fgrid" id="adPanel" hidden>
+          <div class="field full">
+            <label class="label" for="adAmt">Jumlah pinjaman (RM)</label>
+            <input class="amt" id="adAmt" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+          </div>
+          <button class="btn-ghost span" type="button" id="adFill" hidden></button>
+          <div class="adprev span" id="adPreview"></div>
+          <p class="err span" id="adWarn" hidden></p>
+          <button class="btn-primary" type="button" id="adConfirm" disabled>Sahkan pinjaman</button>
+          <button class="btn-ghost span" type="button" id="adClose">Tutup</button>
+        </div>
+        <div id="adListWrap" hidden>
+          <div class="label" style="margin-bottom:4px">Pendahuluan dalam kitaran ni</div>
+          <ul class="items" id="adList"></ul>
+        </div>
+        <div class="confirm-box" id="adCancelBox" role="alert" hidden>
+          <p id="adCancelMsg"></p>
+          <div class="confirm-actions">
+            <button class="btn-danger solid" type="button" id="adCancelYes">Ya, batalkan</button>
+            <button class="btn-ghost" type="button" id="adCancelNo">Tak jadi</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="card" aria-labelledby="salTitle">
       <div class="sec-head"><h2 id="salTitle">Gaji</h2></div>
       <div class="fgrid">
@@ -412,10 +451,11 @@ details.day > summary::-webkit-details-marker { display: none; }
   var LS_KEY = "baki-harian-plus-v1";
   var SCREENS = ["sejarah", "ringkasan", "komitmen", "tetapan"];
   var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-  var state = { limit: DEFAULT_LIMIT, days: {}, salary: null, commitments: [], cycles: [], cycleLimit: null };
+  var state = { limit: DEFAULT_LIMIT, days: {}, salary: null, commitments: [], advances: [], cycles: [], cycleLimit: null };
   var openDays = {};
   var editing = null;      // history/today item being edited
   var editingC = null;     // commitment id being edited
+  var pendingAdv = null;   // advance id waiting for cancel confirmation
   var viewMonth = null;
   var pendingImport = null;
   var toastTimer = null;
@@ -488,11 +528,18 @@ details.day > summary::-webkit-details-marker { display: none; }
     return { start: start, end: end, total: daysBetween(start, end) + 1 };
   }
   function poolSen() { return state.salary ? sen(state.salary.amount) - totalCommitSen() : 0; }
-  // daily limit (in sen) = (salary - commitments) / all days in the cycle. Spending does not affect it.
+  // daily limit (in sen) = (salary - commitments) / all days in the cycle, minus any Duit Pendahuluan
+  // spread over the days from the day it was taken to the last day of the cycle. Spending does not affect it.
   function allowanceFor(date) {
     var cyc = cycle();
     if (!cyc || date < cyc.start || date > cyc.end) return null;
-    return Math.max(0, Math.round(poolSen() / cyc.total));
+    var lim = Math.max(0, Math.round(poolSen() / cyc.total));
+    state.advances.forEach(function (a) {
+      if (a.date < cyc.start || a.date > cyc.end || date < a.date) return;
+      var days = daysBetween(a.date, cyc.end) + 1, k = daysBetween(a.date, date), tot = sen(a.amount);
+      lim -= Math.floor(tot / days) + (k < tot % days ? 1 : 0);   // exact: the daily cuts add up to the full amount
+    });
+    return Math.max(0, lim);
   }
   // limit (in RM) to store on a day record: running cycle first, then a closed cycle, then the default
   function limitFor(date) {
@@ -504,12 +551,13 @@ details.day > summary::-webkit-details-marker { display: none; }
     }
     return state.limit;
   }
-  // close the running cycle on endDate: remember its last limit and freeze its days at that limit
+  // close the running cycle on endDate. Days inside it keep the limit they already have (it can differ from day to day
+  // after a Duit Pendahuluan); days after its last day up to the new payday get its last-day limit.
   function archiveCycle(oldCyc, endDate) {
-    var lim = state.cycleLimit != null ? state.cycleLimit : Math.max(0, Math.round(poolSen() / oldCyc.total)) / 100;
+    var lim = state.cycleLimit != null ? state.cycleLimit : (allowanceFor(oldCyc.end) || 0) / 100;
     var end = endDate >= oldCyc.start ? endDate : oldCyc.start;
     Object.keys(state.days).forEach(function (d) {
-      if (d >= oldCyc.start && d <= end) state.days[d].limit = lim;
+      if (d > oldCyc.end && d <= end) state.days[d].limit = lim;
     });
     state.cycles = (state.cycles || []).filter(function (c) { return c.start !== oldCyc.start; });
     state.cycles.push({ start: oldCyc.start, end: end, limit: lim });
@@ -528,6 +576,31 @@ details.day > summary::-webkit-details-marker { display: none; }
     state.cycleLimit = null;
     saveLocal(); render();
     return null;
+  }
+  // Baki terkumpul = every recorded day's (limit - spent) + every advance taken
+  function totalBalSen() {
+    var b = 0;
+    Object.keys(state.days).forEach(function (d) { b += dayDelta(state.days[d]); });
+    state.advances.forEach(function (a) { b += sen(a.amount); });
+    return b;
+  }
+  // numbers for the Duit Pendahuluan card (null when no salary cycle is running)
+  function advInfo() {
+    var cyc = cycle(), t = todayStr();
+    if (!cyc || t > cyc.end) return null;
+    var eff = t < cyc.start ? cyc.start : t;
+    var R = daysBetween(eff, cyc.end) + 1, remaining = 0;
+    for (var i = 0; i < R; i++) remaining += allowanceFor(addDays(eff, i));
+    return { cyc: cyc, eff: eff, R: R, remaining: remaining, bal: totalBalSen() };
+  }
+  function addAdvance(amountRM) {
+    var info = advInfo();
+    if (!info) return false;
+    var xs = sen(amountRM);
+    if (!(xs > 0) || xs > info.remaining) return false;
+    state.advances.push({ id: uid(), date: info.eff, amount: xs / 100 });
+    saveLocal();
+    return true;
   }
   function plusMonth(s) {
     var p = s.split("-").map(Number);
@@ -550,7 +623,8 @@ details.day > summary::-webkit-details-marker { display: none; }
     var cur = currentScreen();
     var all = document.querySelectorAll(".screen");
     for (var i = 0; i < all.length; i++) all[i].hidden = all[i].dataset.screen !== cur;
-    editing = null; editingC = null; pendingImport = null;
+    editing = null; editingC = null; pendingAdv = null; pendingImport = null;
+    $("adPanel").hidden = true; $("adCancelBox").hidden = true; $("adAmt").value = "";
     $("importConfirm").hidden = true;
     $("resetConfirm").hidden = true;
     $("resetBtn").hidden = false;
@@ -620,7 +694,16 @@ details.day > summary::-webkit-details-marker { display: none; }
     }
     var cl = Number(v.cycleLimit);
     var cycleLimit = (v.cycleLimit != null && cl >= 0 && cl < 1000000) ? r2(cl) : null;
-    return { limit: limit, days: days, salary: salary, commitments: commitments, cycles: cycles, cycleLimit: cycleLimit };
+    var advances = [];
+    if (Array.isArray(v.advances)) {
+      v.advances.forEach(function (a) {
+        if (!a || !DATE_RE.test(String(a.date))) return;
+        var am = Number(a.amount);
+        if (!(am > 0) || am >= 1000000000) return;
+        advances.push({ id: String(a.id || uid()), date: String(a.date), amount: r2(am) });
+      });
+    }
+    return { limit: limit, days: days, salary: salary, commitments: commitments, advances: advances, cycles: cycles, cycleLimit: cycleLimit };
   }
 
   /* ---------- persistence ---------- */
@@ -668,8 +751,8 @@ details.day > summary::-webkit-details-marker { display: none; }
     updateItem(b.dataset.date, b.dataset.save, a, note);
   }
   function resetAll() {
-    state = { limit: DEFAULT_LIMIT, days: {}, salary: null, commitments: [], cycles: [], cycleLimit: null };
-    openDays = {}; editing = null; editingC = null; pendingImport = null; viewMonth = null;
+    state = { limit: DEFAULT_LIMIT, days: {}, salary: null, commitments: [], advances: [], cycles: [], cycleLimit: null };
+    openDays = {}; editing = null; editingC = null; pendingAdv = null; pendingImport = null; viewMonth = null;
     try { localStorage.removeItem(LS_KEY); } catch (e) {}
     $("days").textContent = "";
     $("dataBox").value = "";
@@ -783,11 +866,14 @@ details.day > summary::-webkit-details-marker { display: none; }
         dailyEl.textContent = "—";
         ex.textContent = "Tarikh gaji seterusnya (" + shortDate(cyc.end) + ") dah lepas. Tekan Mulakan kitaran baru di bawah.";
       } else {
-        dailyEl.textContent = money(allowanceFor(cyc.start));
+        var nowLim = allowanceFor(t < cyc.start ? cyc.start : t);
+        var baseLim = Math.max(0, Math.round(pool / cyc.total));
+        dailyEl.textContent = money(nowLim);
         if (pool <= 0) {
           ex.textContent = "Komitmen sama atau lebih daripada gaji, jadi tiada baki untuk belanja harian.";
         } else {
           ex.textContent = money(pool) + " ÷ " + cyc.total + " hari (" + shortDate(cyc.start) + " – " + shortDate(cyc.end) + ")."
+            + (baseLim - nowLim > 0 ? " Ditolak pendahuluan " + money(baseLim - nowLim) + " sehari." : "")
             + (t < cyc.start ? " Mula " + shortDate(cyc.start) + "." : " Berubah bila gaji atau komitmen berubah, dan hari-hari lepas dalam kitaran ni turut dikira semula.");
         }
       }
@@ -831,6 +917,91 @@ details.day > summary::-webkit-details-marker { display: none; }
     });
   }
 
+  function renderAdvance() {
+    var info = advInfo();
+    var off = $("adOff"), body = $("adBody");
+    if (!info) {
+      body.hidden = true; off.hidden = false;
+      off.textContent = !state.salary
+        ? "Tetapkan gaji dan tarikh gaji di bawah dulu untuk guna ciri ni."
+        : "Tiada kitaran yang sedang berjalan. Mulakan kitaran baru di bawah untuk guna ciri ni.";
+      return;
+    }
+    off.hidden = true; body.hidden = false;
+    var balEl = $("adBal");
+    balEl.textContent = signed(info.bal);
+    balEl.className = "v" + (info.bal > 0 ? " pos" : info.bal < 0 ? " neg" : "");
+    $("adLeftLbl").textContent = "Duit tinggal (" + info.R + " hari)";
+    $("adLeft").textContent = money(info.remaining);
+
+    var note = $("adNote"), fill = $("adFill");
+    fill.hidden = true; note.hidden = true;
+    var need = info.bal < 0 ? -info.bal : 0;
+    if (info.remaining <= 0) {
+      note.hidden = false;
+      note.textContent = need > 0
+        ? "Baki negatif " + money(need) + " tak dapat ditutup sebab tiada duit tinggal sehingga gaji seterusnya. Kau perlu tambah duit luar."
+        : "Tiada duit tinggal untuk dipinjam sehingga tarikh gaji seterusnya.";
+    } else if (need > 0) {
+      fill.hidden = false;
+      if (need <= info.remaining) {
+        fill.textContent = "Tutup baki negatif (" + money(need) + ")";
+        fill.dataset.fill = String(need);
+      } else {
+        fill.textContent = "Pinjam semua (" + money(info.remaining) + ")";
+        fill.dataset.fill = String(info.remaining);
+        note.hidden = false;
+        note.textContent = "Baki negatif " + money(need) + " tak dapat ditutup sepenuhnya. Duit yang tinggal hanya " + money(info.remaining)
+          + ", jadi masih kurang " + money(need - info.remaining) + ". Kau perlu tambah duit luar untuk selebihnya.";
+      }
+    }
+    $("adOpen").disabled = info.remaining <= 0;
+
+    // advances taken in this cycle
+    var list = $("adList");
+    list.textContent = "";
+    var mine = state.advances.filter(function (a) { return a.date >= info.cyc.start && a.date <= info.cyc.end; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    $("adListWrap").hidden = mine.length === 0;
+    mine.forEach(function (a) {
+      var days = daysBetween(a.date, info.cyc.end) + 1;
+      var li = h("li", "item");
+      li.appendChild(h("span", "name", shortDate(a.date) + " · −" + money(Math.round(sen(a.amount) / days)) + " sehari"));
+      li.appendChild(h("span", "amount", money(sen(a.amount))));
+      var del = h("button", "x", "×");
+      del.type = "button";
+      del.setAttribute("aria-label", "Batalkan pendahuluan " + money(sen(a.amount)));
+      del.dataset.adel = a.id;
+      li.appendChild(del);
+      list.appendChild(li);
+    });
+    var pend = pendingAdv ? state.advances.filter(function (a) { return a.id === pendingAdv; })[0] : null;
+    $("adCancelBox").hidden = !pend;
+    if (pend) $("adCancelMsg").textContent = "Batalkan pendahuluan " + money(sen(pend.amount)) + " (" + shortDate(pend.date) + ")? Baki terkumpul turun " + money(sen(pend.amount)) + " dan had harian naik semula.";
+    if (!$("adPanel").hidden) renderAdvPreview();
+  }
+  function renderAdvPreview() {
+    var info = advInfo();
+    var pv = $("adPreview"), warn = $("adWarn"), btn = $("adConfirm");
+    warn.hidden = true; pv.textContent = ""; btn.disabled = true;
+    if (!info) return;
+    var x = parseAmount($("adAmt").value);
+    if (!(x > 0)) return;
+    var xs = sen(x);
+    if (xs > info.remaining) {
+      warn.hidden = false;
+      warn.textContent = "Jumlah melebihi duit yang tinggal (" + money(info.remaining) + ").";
+      return;
+    }
+    var curDaily = Math.round(info.remaining / info.R);
+    var newDaily = Math.round((info.remaining - xs) / info.R);
+    pv.textContent = "Baki terkumpul: " + signed(info.bal) + " → " + signed(info.bal + xs)
+      + "\nBelanja harian (" + info.R + " hari): " + money(curDaily) + " → " + money(newDaily);
+    if (newDaily === 0) { warn.hidden = false; warn.textContent = "Belanja harian jadi RM 0.00. Kau tak boleh belanja apa-apa sehingga gaji seterusnya kalau nak kekal dalam had. Kau masih boleh teruskan."; }
+    else if (newDaily < 1000) { warn.hidden = false; warn.textContent = "Awas: belanja harian jadi rendah (" + money(newDaily) + "). Kau masih boleh teruskan."; }
+    btn.disabled = false;
+  }
+
   function renderMonth() {
     var t = todayStr();
     var curKey = t.slice(0, 7);
@@ -850,6 +1021,7 @@ details.day > summary::-webkit-details-marker { display: none; }
       n++; spent += sumSen(dy.items); net += dayDelta(dy);
       if (dayDelta(dy) >= 0) ok++;
     });
+    state.advances.forEach(function (a) { if (n && a.date.slice(0, 7) === viewMonth) net += sen(a.amount); });
     var box = $("monStats");
     box.textContent = "";
     function stat(label, value, cls) {
@@ -881,18 +1053,19 @@ details.day > summary::-webkit-details-marker { display: none; }
     // Once the cycle is over, its days stay as they were.
     var cycNow = cycle();
     if (cycNow && t <= cycNow.end) {
-      var curLim = Math.max(0, Math.round(poolSen() / cycNow.total)) / 100;
       var changed = false;
-      if (state.cycleLimit !== curLim) { state.cycleLimit = curLim; changed = true; }
+      var endLim = allowanceFor(cycNow.end) / 100;     // limit on the cycle's last day
+      if (state.cycleLimit !== endLim) { state.cycleLimit = endLim; changed = true; }
       Object.keys(state.days).forEach(function (d) {
-        if (d >= cycNow.start && d <= cycNow.end && state.days[d].limit !== curLim) { state.days[d].limit = curLim; changed = true; }
+        if (d < cycNow.start || d > cycNow.end) return;
+        var lim = allowanceFor(d) / 100;
+        if (state.days[d].limit !== lim) { state.days[d].limit = lim; changed = true; }
       });
       if (changed) saveLocal();
     }
 
     var dates = Object.keys(state.days).sort();
-    var bal = 0;
-    dates.forEach(function (d) { bal += dayDelta(state.days[d]); });
+    var bal = totalBalSen();
 
     var bEl = $("balance");
     bEl.textContent = signed(bal);
@@ -917,7 +1090,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     $("navSubHist").textContent = dates.length + " hari rekod";
     $("navSubSum").textContent = "Streak " + st.cur + " hari";
     $("navSubSet").textContent = "Sandaran & reset";
-    if (cyc && t <= cyc.end) $("navSubCm").textContent = "Harian " + money(allowanceFor(cyc.start));
+    if (cyc && t <= cyc.end) $("navSubCm").textContent = "Harian " + money(allowanceFor(t < cyc.start ? cyc.start : t));
     else $("navSubCm").textContent = state.salary ? "Kemas kini tarikh" : "Belum ditetapkan";
 
     // today
@@ -952,6 +1125,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     if (!$("dt").value) $("dt").value = t;
 
     renderCommit();
+    renderAdvance();
     renderMonth();
 
     // missing days hint
@@ -1031,6 +1205,11 @@ details.day > summary::-webkit-details-marker { display: none; }
     }
     else if (b.dataset.csave) saveCommitEdit(b);
     else if (b.dataset.ccancel) { editingC = null; render(); }
+    else if (b.dataset.adel) {
+      pendingAdv = b.dataset.adel;
+      render();
+      $("adCancelBox").scrollIntoView({ block: "center" });
+    }
     else if (b.dataset.cdel) {
       state.commitments = state.commitments.filter(function (c) { return c.id !== b.dataset.cdel; });
       editingC = null;
@@ -1088,7 +1267,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     $("ncAmt").value = r2(state.salary.amount).toFixed(2);
     $("ncPay").value = pay;
     $("ncNext").value = plusMonth(pay);
-    $("ncInfo").textContent = "Kitaran lama (" + shortDate(oc.start) + " – " + shortDate(oc.end) + ") ditutup pada tarikh gaji masuk baru dan hari-harinya kekal ikut had lama " + money(oldLim) + ". Komitmen kekal dan terpakai untuk kitaran baru. Ubah komitmen selepas ni, bukan sebelum.";
+    $("ncInfo").textContent = "Kitaran lama (" + shortDate(oc.start) + " – " + shortDate(oc.end) + ") ditutup pada tarikh gaji masuk baru dan hari-harinya kekal ikut " + (state.advances.some(function (a) { return a.date >= oc.start && a.date <= oc.end; }) ? "had masing-masing (termasuk pendahuluan)" : "had lama " + money(oldLim)) + ". Komitmen kekal dan terpakai untuk kitaran baru. Ubah komitmen selepas ni, bukan sebelum.";
     $("ncPanel").hidden = false;
     $("ncOpen").hidden = true;
     updateNcPreview();
@@ -1122,13 +1301,43 @@ details.day > summary::-webkit-details-marker { display: none; }
     $("cmName").focus();
   });
 
+  /* ---------- events: duit pendahuluan ---------- */
+  $("adOpen").addEventListener("click", function () {
+    $("adPanel").hidden = false;
+    renderAdvPreview();
+    $("adAmt").focus();
+  });
+  $("adClose").addEventListener("click", function () { $("adPanel").hidden = true; $("adAmt").value = ""; renderAdvPreview(); });
+  $("adAmt").addEventListener("input", renderAdvPreview);
+  $("adFill").addEventListener("click", function () {
+    var v = Number($("adFill").dataset.fill);
+    if (!(v > 0)) return;
+    $("adAmt").value = (v / 100).toFixed(2);
+    renderAdvPreview();
+  });
+  $("adConfirm").addEventListener("click", function () {
+    var x = parseAmount($("adAmt").value);
+    if (!(x > 0) || !addAdvance(x)) { toast("Jumlah pinjaman tak sah."); renderAdvPreview(); return; }
+    $("adPanel").hidden = true; $("adAmt").value = "";
+    render();
+    toast("Pendahuluan " + money(sen(x)) + " ditambah. Had harian dikurangkan.");
+  });
+  $("adCancelYes").addEventListener("click", function () {
+    var id = pendingAdv;
+    pendingAdv = null;
+    state.advances = state.advances.filter(function (a) { return a.id !== id; });
+    saveLocal(); render();
+    toast("Pendahuluan dibatalkan.");
+  });
+  $("adCancelNo").addEventListener("click", function () { pendingAdv = null; $("adCancelBox").hidden = true; });
+
   /* ---------- events: month ---------- */
   $("monPrev").addEventListener("click", function () { viewMonth = shiftMonth(viewMonth, -1); renderMonth(); });
   $("monNext").addEventListener("click", function () { viewMonth = shiftMonth(viewMonth, 1); renderMonth(); });
 
   /* ---------- events: backup ---------- */
   function buildExport() {
-    return JSON.stringify({ app: "baki-harian-plus", version: 3, exported: todayStr(), limit: state.limit, salary: state.salary, commitments: state.commitments, cycles: state.cycles, cycleLimit: state.cycleLimit, days: state.days });
+    return JSON.stringify({ app: "baki-harian-plus", version: 4, exported: todayStr(), limit: state.limit, salary: state.salary, commitments: state.commitments, advances: state.advances, cycles: state.cycles, cycleLimit: state.cycleLimit, days: state.days });
   }
   $("exportBtn").addEventListener("click", function () {
     var box = $("dataBox");
@@ -1171,7 +1380,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     if (!pendingImport) { $("importConfirm").hidden = true; return; }
     state = pendingImport;
     pendingImport = null;
-    openDays = {}; editing = null; editingC = null; viewMonth = null;
+    openDays = {}; editing = null; editingC = null; pendingAdv = null; viewMonth = null;
     saveLocal();
     $("dataBox").value = "";
     $("importConfirm").hidden = true;

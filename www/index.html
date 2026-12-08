@@ -101,6 +101,11 @@ body.kb { padding-bottom: calc(60vh + env(safe-area-inset-bottom, 0px)); }
 .stat .v.pos { color: var(--good); }
 .stat .v.neg { color: var(--bad); }
 .stats .empty { grid-column: 1 / -1; padding: 4px 0; }
+.stats .hint { grid-column: 1 / -1; margin: 0; }
+.cyc-list { display: flex; flex-direction: column; gap: 10px; }
+.cyc-row { background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-align: left; padding: 12px 14px; min-height: 64px; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; }
+.cyc-row .t { font-weight: 600; grid-column: 1; }
+.cyc-row .s { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 12.5px; font-weight: 500; color: var(--muted); grid-column: 1; }
 
 /* Daily allowance highlight */
 .daily { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
@@ -154,7 +159,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 
 /* Month nav */
 .month-nav { display: flex; align-items: center; gap: 8px; }
-.m-label { font-weight: 600; min-width: 112px; text-align: center; }
+.m-label { font-weight: 600; font-size: 14px; min-width: 150px; text-align: center; }
 
 /* History */
 .hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
@@ -232,16 +237,12 @@ details.day > summary::-webkit-details-marker { display: none; }
         <button class="btn-primary" type="submit">Tambah belanja</button>
       </form>
 
-      <div class="quiet-row" id="quietRow" hidden>
-        <span class="hint" style="margin:0">Belum ada rekod hari ni.</span>
-        <button class="btn-link" type="button" id="zeroBtn">Hari ni tak belanja</button>
-      </div>
       <ul class="items" id="todayItems"></ul>
     </section>
 
     <nav class="nav" aria-label="Menu">
       <button class="nav-btn" type="button" data-go="sejarah"><span class="t">Sejarah</span><span class="s" id="navSubHist"></span></button>
-      <button class="nav-btn" type="button" data-go="ringkasan"><span class="t">Ringkasan bulan</span><span class="s" id="navSubSum"></span></button>
+      <button class="nav-btn" type="button" data-go="ringkasan"><span class="t">Ringkasan kitaran</span><span class="s" id="navSubSum"></span></button>
       <button class="nav-btn" type="button" data-go="komitmen"><span class="t">Komitmen bulanan</span><span class="s" id="navSubCm"></span></button>
       <button class="nav-btn" type="button" data-go="tetapan"><span class="t">Tetapan</span><span class="s" id="navSubSet"></span></button>
     </nav>
@@ -250,37 +251,29 @@ details.day > summary::-webkit-details-marker { display: none; }
   <!-- ===== SEJARAH ===== -->
   <section class="screen" id="scr-sejarah" data-screen="sejarah" hidden>
     <div class="topbar">
-      <button class="back" type="button" data-back="1" aria-label="Kembali ke skrin utama">‹ Kembali</button>
-      <h2>Sejarah</h2>
+      <button class="back" type="button" data-back="1" aria-label="Kembali">‹ Kembali</button>
+      <h2 id="histTitle">Sejarah</h2>
     </div>
-    <div>
-      <p class="hint" id="missingHint" hidden></p>
+    <div class="cyc-list" id="histList"></div>
+    <div id="histDetail" hidden>
       <div class="days" id="days"></div>
     </div>
   </section>
 
-  <!-- ===== RINGKASAN BULAN ===== -->
+  <!-- ===== RINGKASAN KITARAN ===== -->
   <section class="screen" id="scr-ringkasan" data-screen="ringkasan" hidden>
     <div class="topbar">
       <button class="back" type="button" data-back="1" aria-label="Kembali ke skrin utama">‹ Kembali</button>
       <h2>Ringkasan</h2>
     </div>
 
-    <section class="streak" aria-label="Streak">
-      <div class="stats">
-        <div class="stat"><span class="label">Streak semasa</span><span class="v" id="streakNow">0 hari</span></div>
-        <div class="stat"><span class="label">Streak terbaik</span><span class="v" id="streakBest">0 hari</span></div>
-      </div>
-      <p class="hint" id="streakNote"></p>
-    </section>
-
     <section class="card" aria-labelledby="monTitle">
       <div class="sec-head">
-        <h2 id="monTitle">Bulan</h2>
+        <h2 id="monTitle">Kitaran</h2>
         <div class="month-nav">
-          <button class="icon-btn" type="button" id="monPrev" aria-label="Bulan sebelum">‹</button>
+          <button class="icon-btn" type="button" id="monPrev" aria-label="Kitaran sebelum">‹</button>
           <span class="m-label" id="monLabel"></span>
-          <button class="icon-btn" type="button" id="monNext" aria-label="Bulan seterusnya">›</button>
+          <button class="icon-btn" type="button" id="monNext" aria-label="Kitaran seterusnya">›</button>
         </div>
       </div>
       <div class="stats" id="monStats"></div>
@@ -456,7 +449,8 @@ details.day > summary::-webkit-details-marker { display: none; }
   var editing = null;      // history/today item being edited
   var editingC = null;     // commitment id being edited
   var pendingAdv = null;   // advance id waiting for cancel confirmation
-  var viewMonth = null;
+  var viewCycle = null;    // cycle shown in Ringkasan
+  var histCycle = null;    // cycle opened in Sejarah (from the #sejarah/<id> address)
   var pendingImport = null;
   var toastTimer = null;
 
@@ -556,9 +550,14 @@ details.day > summary::-webkit-details-marker { display: none; }
   function archiveCycle(oldCyc, endDate) {
     var lim = state.cycleLimit != null ? state.cycleLimit : (allowanceFor(oldCyc.end) || 0) / 100;
     var end = endDate >= oldCyc.start ? endDate : oldCyc.start;
+    fillCycleDays();
     Object.keys(state.days).forEach(function (d) {
       if (d > oldCyc.end && d <= end) state.days[d].limit = lim;
     });
+    var tNow = todayStr();
+    for (var d2 = addDays(oldCyc.end, 1); d2 <= end && d2 <= tNow; d2 = addDays(d2, 1)) {
+      if (!state.days[d2]) state.days[d2] = { limit: lim, items: [] };
+    }
     state.cycles = (state.cycles || []).filter(function (c) { return c.start !== oldCyc.start; });
     state.cycles.push({ start: oldCyc.start, end: end, limit: lim });
   }
@@ -609,9 +608,59 @@ details.day > summary::-webkit-details-marker { display: none; }
     return fmtDate(new Date(p[0], p[1], Math.min(p[2], last)));
   }
 
+  /* ---------- cycles (Sejarah and Ringkasan browse by cycle) ---------- */
+  function cycleLabel(c) {
+    if (c.id === "none") return "Di luar kitaran";
+    return shortDate(c.start) + " – " + shortDate(c.end) + " " + c.end.slice(0, 4);
+  }
+  // running cycle + closed cycles, newest first, and which recorded days belong to each.
+  // Days that fall in no cycle go into an extra "Di luar kitaran" group at the end.
+  function groupDays() {
+    var list = [], cyc = cycle();
+    if (cyc) list.push({ id: "cur", start: cyc.start, end: cyc.end, running: true });
+    (state.cycles || []).forEach(function (c) {
+      if (c && c.start && c.end) list.push({ id: "c" + c.start, start: c.start, end: c.end, running: false });
+    });
+    list.sort(function (a, b) { return a.start < b.start ? 1 : a.start > b.start ? -1 : 0; });
+    var groups = {}, none = [];
+    list.forEach(function (c) { groups[c.id] = []; });
+    Object.keys(state.days).sort().forEach(function (d) {
+      for (var i = 0; i < list.length; i++) {
+        if (d >= list[i].start && d <= list[i].end) { groups[list[i].id].push(d); return; }
+      }
+      none.push(d);
+    });
+    if (none.length) { list.push({ id: "none", start: null, end: null, running: false }); groups.none = none; }
+    return { list: list, groups: groups };
+  }
+  function cycleStats(c, dates) {
+    var n = dates.length, spent = 0, net = 0, ok = 0;
+    dates.forEach(function (d) {
+      var dy = state.days[d], dl = dayDelta(dy);
+      spent += sumSen(dy.items); net += dl;
+      if (dl >= 0) ok++;
+    });
+    if (c.start) state.advances.forEach(function (a) { if (a.date >= c.start && a.date <= c.end) net += sen(a.amount); });
+    return { n: n, spent: spent, net: net, ok: ok };
+  }
+  // every day of the running cycle up to today counts. A day with no spending is a day with its whole limit saved.
+  function fillCycleDays() {
+    var cyc = cycle(), t = todayStr();
+    if (!cyc || t < cyc.start) return false;
+    var last = t < cyc.end ? t : cyc.end;
+    var from = cyc.start;
+    if (daysBetween(from, last) > 120) from = addDays(last, -120);
+    var changed = false;
+    for (var d = from; d <= last; d = addDays(d, 1)) {
+      if (!state.days[d]) { state.days[d] = { limit: allowanceFor(d) / 100, items: [] }; changed = true; }
+    }
+    return changed;
+  }
+
   /* ---------- screens (home + sub-screens via #hash so the phone's back button works) ---------- */
+  function hashParts() { return location.hash.replace("#", "").split("/"); }
   function currentScreen() {
-    var s = location.hash.replace("#", "");
+    var s = hashParts()[0];
     return SCREENS.indexOf(s) >= 0 ? s : "home";
   }
   function fillSalaryForm() {
@@ -624,6 +673,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     var cur = currentScreen();
     var all = document.querySelectorAll(".screen");
     for (var i = 0; i < all.length; i++) all[i].hidden = all[i].dataset.screen !== cur;
+    histCycle = cur === "sejarah" && hashParts()[1] ? hashParts()[1] : null;
     editing = null; editingC = null; pendingAdv = null; pendingImport = null;
     $("adPanel").hidden = true; $("adCancelBox").hidden = true; $("adAmt").value = "";
     $("importConfirm").hidden = true;
@@ -634,13 +684,15 @@ details.day > summary::-webkit-details-marker { display: none; }
     render();
     window.scrollTo(0, 0);
   }
-  function go(name) { if (SCREENS.indexOf(name) >= 0) location.hash = name; }
+  function go(path) { if (SCREENS.indexOf(path.split("/")[0]) >= 0) location.hash = path; }
   function goBack() {
     if (!location.hash) return;
+    var before = location.hash;
     history.back();
     setTimeout(function () {
-      if (location.hash) {
-        history.replaceState(null, "", location.pathname + location.search);
+      if (location.hash === before) {            // the browser had nowhere to go back to
+        var parent = before.indexOf("/") > 0 ? before.slice(0, before.indexOf("/")) : "";
+        history.replaceState(null, "", location.pathname + location.search + parent);
         route();
       }
     }, 250);
@@ -753,7 +805,7 @@ details.day > summary::-webkit-details-marker { display: none; }
   }
   function resetAll() {
     state = { limit: DEFAULT_LIMIT, days: {}, salary: null, commitments: [], advances: [], cycles: [], cycleLimit: null };
-    openDays = {}; editing = null; editingC = null; pendingAdv = null; pendingImport = null; viewMonth = null;
+    openDays = {}; editing = null; editingC = null; pendingAdv = null; pendingImport = null; viewCycle = null;
     try { localStorage.removeItem(LS_KEY); } catch (e) {}
     $("days").textContent = "";
     $("dataBox").value = "";
@@ -781,25 +833,6 @@ details.day > summary::-webkit-details-marker { display: none; }
     });
     editingC = null;
     saveLocal(); render();
-  }
-
-  /* ---------- streaks ---------- */
-  function calcStreaks() {
-    var dates = Object.keys(state.days).sort();
-    var best = 0, run = 0, last = null;
-    dates.forEach(function (d) {
-      if (dayDelta(state.days[d]) >= 0) {
-        run = (last && addDays(last, 1) === d) ? run + 1 : 1;
-        last = d;
-        if (run > best) best = run;
-      } else { run = 0; last = null; }
-    });
-    var t = todayStr();
-    var cur = 0, cursor = state.days[t] ? t : addDays(t, -1);
-    while (state.days[cursor] && dayDelta(state.days[cursor]) >= 0 && cur <= dates.length) {
-      cur++; cursor = addDays(cursor, -1);
-    }
-    return { cur: cur, best: best };
   }
 
   /* ---------- render ---------- */
@@ -1003,39 +1036,97 @@ details.day > summary::-webkit-details-marker { display: none; }
     btn.disabled = false;
   }
 
-  function renderMonth() {
-    var t = todayStr();
-    var curKey = t.slice(0, 7);
-    var dates = Object.keys(state.days).sort();
-    var earliest = dates.length ? dates[0].slice(0, 7) : curKey;
-    if (!viewMonth) viewMonth = curKey;
-    if (viewMonth > curKey) viewMonth = curKey;
-    if (viewMonth < earliest) viewMonth = earliest;
-    $("monLabel").textContent = monthLabel(viewMonth);
-    $("monPrev").disabled = viewMonth <= earliest;
-    $("monNext").disabled = viewMonth >= curKey;
-
-    var n = 0, spent = 0, net = 0, ok = 0;
-    dates.forEach(function (d) {
-      if (d.slice(0, 7) !== viewMonth) return;
-      var dy = state.days[d];
-      n++; spent += sumSen(dy.items); net += dayDelta(dy);
-      if (dayDelta(dy) >= 0) ok++;
-    });
-    state.advances.forEach(function (a) { if (n && a.date.slice(0, 7) === viewMonth) net += sen(a.amount); });
-    var box = $("monStats");
+  function renderSummary() {
+    var gd = groupDays(), list = gd.list;
+    var prev = $("monPrev"), next = $("monNext"), lab = $("monLabel"), box = $("monStats");
     box.textContent = "";
-    function stat(label, value, cls) {
-      var s = h("div", "stat");
-      s.appendChild(h("span", "label", label));
-      s.appendChild(h("span", "v" + (cls ? " " + cls : ""), value));
-      box.appendChild(s);
+    if (!list.length) {
+      lab.textContent = "—"; prev.disabled = true; next.disabled = true;
+      box.appendChild(h("p", "empty", "Belum ada kitaran. Tetapkan gaji di Komitmen bulanan."));
+      return;
     }
-    if (!n) { box.appendChild(h("p", "empty", "Tiada rekod untuk bulan ni.")); return; }
-    stat("Jumlah belanja", money(spent));
-    stat("Jimat bersih", signed(net), net > 0 ? "pos" : net < 0 ? "neg" : "");
-    stat("Purata sehari", money(Math.round(spent / n)));
-    stat("Hari dalam had", ok + " / " + n);
+    var idx = -1;
+    list.forEach(function (c, i) { if (c.id === viewCycle) idx = i; });
+    if (idx < 0) { idx = 0; list.forEach(function (c, i) { if (c.running && idx === 0) idx = i; }); }
+    var c = list[idx];
+    viewCycle = c.id;
+    lab.textContent = cycleLabel(c);
+    prev.disabled = idx >= list.length - 1;     // older
+    next.disabled = idx <= 0;                    // newer
+    var st = cycleStats(c, gd.groups[c.id]);
+    function stat(label, value, cls) {
+      var el = h("div", "stat");
+      el.appendChild(h("span", "label", label));
+      el.appendChild(h("span", "v" + (cls ? " " + cls : ""), value));
+      box.appendChild(el);
+    }
+    if (!st.n) { box.appendChild(h("p", "empty", "Tiada rekod untuk kitaran ni.")); return; }
+    stat("Jumlah belanja", money(st.spent));
+    stat("Jimat bersih", signed(st.net), st.net > 0 ? "pos" : st.net < 0 ? "neg" : "");
+    stat("Purata sehari", money(Math.round(st.spent / st.n)));
+    stat("Hari dalam had", st.ok + " / " + st.n);
+    if (c.running) box.appendChild(h("p", "hint", "Kitaran semasa, belum tamat."));
+  }
+  function shiftCycle(dir) {            // dir +1 = older, -1 = newer
+    var list = groupDays().list, idx = -1;
+    list.forEach(function (c, i) { if (c.id === viewCycle) idx = i; });
+    var to = idx + dir;
+    if (idx >= 0 && to >= 0 && to < list.length) { viewCycle = list[to].id; renderSummary(); }
+  }
+
+  function renderHistory(gd) {
+    var listEl = $("histList"), detail = $("histDetail"), title = $("histTitle");
+    var c = null;
+    gd.list.forEach(function (x) { if (x.id === histCycle) c = x; });
+    if (!c) histCycle = null;
+    listEl.hidden = !!c; detail.hidden = !c;
+    title.textContent = c ? cycleLabel(c) : "Sejarah";
+
+    if (!c) {                                         // level 1: pick a cycle
+      listEl.textContent = "";
+      if (!gd.list.length) {
+        listEl.appendChild(h("p", "empty", "Belum ada rekod. Tetapkan gaji di Komitmen bulanan, dan setiap hari dalam kitaran akan dikira sendiri."));
+        return;
+      }
+      gd.list.forEach(function (x) {
+        var st = cycleStats(x, gd.groups[x.id]);
+        var b = h("button", "cyc-row");
+        b.type = "button"; b.dataset.go = "sejarah/" + x.id;
+        b.appendChild(h("span", "t", cycleLabel(x)));
+        b.appendChild(h("span", "s", st.n + " hari" + (x.running ? " · semasa" : "")));
+        b.appendChild(h("span", "chip " + (st.net > 0 ? "pos" : st.net < 0 ? "neg" : "zero"), signed(st.net)));
+        listEl.appendChild(b);
+      });
+      return;
+    }
+
+    var wrap = $("days");                             // level 2: the days of that cycle
+    wrap.textContent = "";
+    var dates = gd.groups[c.id].slice().reverse();
+    if (!dates.length) { wrap.appendChild(h("p", "empty", "Tiada rekod dalam kitaran ni.")); return; }
+    dates.forEach(function (d) {
+      var dy = state.days[d];
+      var sp = sumSen(dy.items);
+      var delta = sen(dy.limit) - sp;
+      var det = h("details", "day");
+      det.dataset.date = d;
+      if (openDays[d]) det.open = true;
+      var sm = h("summary");
+      sm.appendChild(h("span", "d-date", dayLabel(d)));
+      sm.appendChild(h("span", "d-sub", money(sp) + " / " + money(sen(dy.limit))));
+      sm.appendChild(h("span", "chip " + (delta > 0 ? "pos" : delta < 0 ? "neg" : "zero"), signed(delta)));
+      det.appendChild(sm);
+      var body = h("div", "day-body");
+      if (dy.items.length) { var ul = h("ul", "items"); itemList(ul, d, dy, true); body.appendChild(ul); }
+      else body.appendChild(h("p", "hint", "Tiada belanja pada hari ni."));
+      var inCycle = c.id !== "none";
+      var del = h("button", "btn-link", inCycle ? "Kosongkan belanja hari ni" : "Padam rekod hari ni");
+      del.type = "button"; del.dataset.delday = d;
+      if (inCycle) del.dataset.keep = "1";            // a day inside a cycle always counts, so it is emptied, not removed
+      body.appendChild(del);
+      det.appendChild(body);
+      wrap.appendChild(det);
+    });
   }
 
   function render() {
@@ -1053,8 +1144,8 @@ details.day > summary::-webkit-details-marker { display: none; }
     // while a salary cycle is running, every recorded day in it uses the current daily limit.
     // Once the cycle is over, its days stay as they were.
     var cycNow = cycle();
+    var changed = fillCycleDays();                       // days with no spending still count
     if (cycNow && t <= cycNow.end) {
-      var changed = false;
       var endLim = allowanceFor(cycNow.end) / 100;     // limit on the cycle's last day
       if (state.cycleLimit !== endLim) { state.cycleLimit = endLim; changed = true; }
       Object.keys(state.days).forEach(function (d) {
@@ -1062,8 +1153,8 @@ details.day > summary::-webkit-details-marker { display: none; }
         var lim = allowanceFor(d) / 100;
         if (state.days[d].limit !== lim) { state.days[d].limit = lim; changed = true; }
       });
-      if (changed) saveLocal();
     }
+    if (changed) saveLocal();
 
     var dates = Object.keys(state.days).sort();
     var bal = totalBalSen();
@@ -1077,19 +1168,12 @@ details.day > summary::-webkit-details-marker { display: none; }
         ? "Kau dah overspent setakat ni. Belanja bawah had untuk tampung balik."
         : "Setiap hari yang belanja kurang dari had, bakinya masuk sini. Kalau lebih, ditolak.";
 
-    // streak (shown in the summary screen)
-    var st = calcStreaks();
-    $("streakNow").textContent = st.cur + " hari";
-    $("streakBest").textContent = st.best + " hari";
-    var tdy = state.days[t];
-    $("streakNote").textContent = (tdy && dayDelta(tdy) < 0)
-      ? "Hari ni lebih had, jadi streak bermula semula esok."
-      : "Hari yang belanja dalam had bersambung jadi streak. Hari yang tak diisi akan putuskan streak.";
-
     // menu sub-labels on the home screen
     var cyc = cycle();
-    $("navSubHist").textContent = dates.length + " hari rekod";
-    $("navSubSum").textContent = "Streak " + st.cur + " hari";
+    var gdNav = groupDays();
+    var runC = gdNav.list.filter(function (x) { return x.running; })[0];
+    $("navSubHist").textContent = gdNav.list.length + " kitaran";
+    $("navSubSum").textContent = runC ? "Kitaran ni " + signed(cycleStats(runC, gdNav.groups[runC.id]).net) : "Belum ada kitaran";
     $("navSubSet").textContent = "Sandaran & reset";
     if (cyc && t <= cyc.end) $("navSubCm").textContent = "Harian " + money(allowanceFor(t < cyc.start ? cyc.start : t));
     else $("navSubCm").textContent = state.salary ? "Kemas kini tarikh" : "Belum ditetapkan";
@@ -1119,7 +1203,6 @@ details.day > summary::-webkit-details-marker { display: none; }
     else if (t < cyc.start) { ch.hidden = false; ch.textContent = "Belanja harian baru mula " + shortDate(cyc.start) + "."; }
     else ch.hidden = true;
 
-    $("quietRow").hidden = !!td;
     itemList($("todayItems"), t, td || { items: [] });
 
     $("dt").max = t;
@@ -1127,45 +1210,9 @@ details.day > summary::-webkit-details-marker { display: none; }
 
     renderCommit();
     renderAdvance();
-    renderMonth();
+    renderSummary();
 
-    // missing days hint
-    var hint = $("missingHint");
-    if (dates.length) {
-      var miss = 0, cur = dates[0], guard = 0;
-      while (cur < t && guard++ < 3700) { if (!state.days[cur]) miss++; cur = addDays(cur, 1); }
-      if (miss > 0) { hint.hidden = false; hint.textContent = miss + " hari belum diisi sejak rekod pertama. Hari kosong tak dikira dalam baki. Di skrin utama, pilih tarikh lain kalau nak isi."; }
-      else hint.hidden = true;
-    } else hint.hidden = true;
-
-    // history
-    var wrap = $("days");
-    wrap.textContent = "";
-    if (!dates.length) {
-      wrap.appendChild(h("p", "empty", "Belum ada rekod. Masukkan belanja pertama kau di skrin utama, dan baki terkumpul akan mula dikira."));
-      return;
-    }
-    dates.slice().reverse().forEach(function (d) {
-      var dy = state.days[d];
-      var sp = sumSen(dy.items);
-      var delta = sen(dy.limit) - sp;
-      var det = h("details", "day");
-      det.dataset.date = d;
-      if (openDays[d]) det.open = true;
-      var sm = h("summary");
-      sm.appendChild(h("span", "d-date", dayLabel(d)));
-      sm.appendChild(h("span", "d-sub", money(sp) + " / " + money(sen(dy.limit))));
-      sm.appendChild(h("span", "chip " + (delta > 0 ? "pos" : delta < 0 ? "neg" : "zero"), signed(delta)));
-      det.appendChild(sm);
-      var body = h("div", "day-body");
-      if (dy.items.length) { var ul = h("ul", "items"); itemList(ul, d, dy, true); body.appendChild(ul); }
-      else body.appendChild(h("p", "hint", "Tiada belanja pada hari ni."));
-      var del = h("button", "btn-link", "Padam rekod hari ni");
-      del.type = "button"; del.dataset.delday = d;
-      body.appendChild(del);
-      det.appendChild(body);
-      wrap.appendChild(det);
-    });
+    renderHistory(groupDays());
   }
 
   /* ---------- events: expenses ---------- */
@@ -1181,10 +1228,6 @@ details.day > summary::-webkit-details-marker { display: none; }
     $("amt").value = ""; $("note").value = ""; $("dt").value = todayStr();
     $("amt").focus();
   });
-  $("zeroBtn").addEventListener("click", function () {
-    var t = todayStr();
-    if (!state.days[t]) setDay(t, mk(limitFor(t), []));
-  });
   document.addEventListener("click", function (e) {
     var b = e.target.closest ? e.target.closest("button") : null;
     if (!b) return;
@@ -1198,7 +1241,12 @@ details.day > summary::-webkit-details-marker { display: none; }
     }
     else if (b.dataset.save) saveEdit(b);
     else if (b.dataset.cancel) { editing = null; render(); }
-    else if (b.dataset.delday) { editing = null; delete openDays[b.dataset.delday]; setDay(b.dataset.delday, null); }
+    else if (b.dataset.delday) {
+      editing = null;
+      var dd = b.dataset.delday, dcur = state.days[dd];
+      if (b.dataset.keep) { if (dcur) setDay(dd, mk(dcur.limit, [])); }
+      else { delete openDays[dd]; setDay(dd, null); }
+    }
     else if (b.dataset.cedit) {
       editingC = b.dataset.cedit;
       render();
@@ -1333,8 +1381,8 @@ details.day > summary::-webkit-details-marker { display: none; }
   $("adCancelNo").addEventListener("click", function () { pendingAdv = null; $("adCancelBox").hidden = true; });
 
   /* ---------- events: month ---------- */
-  $("monPrev").addEventListener("click", function () { viewMonth = shiftMonth(viewMonth, -1); renderMonth(); });
-  $("monNext").addEventListener("click", function () { viewMonth = shiftMonth(viewMonth, 1); renderMonth(); });
+  $("monPrev").addEventListener("click", function () { shiftCycle(1); });
+  $("monNext").addEventListener("click", function () { shiftCycle(-1); });
 
   /* ---------- events: backup ---------- */
   function buildExport() {
@@ -1381,7 +1429,7 @@ details.day > summary::-webkit-details-marker { display: none; }
     if (!pendingImport) { $("importConfirm").hidden = true; return; }
     state = pendingImport;
     pendingImport = null;
-    openDays = {}; editing = null; editingC = null; pendingAdv = null; viewMonth = null;
+    openDays = {}; editing = null; editingC = null; pendingAdv = null; viewCycle = null;
     saveLocal();
     $("dataBox").value = "";
     $("importConfirm").hidden = true;
@@ -1436,9 +1484,20 @@ details.day > summary::-webkit-details-marker { display: none; }
     if (!document.hidden && !editing && !editingC) { $("dt").max = todayStr(); render(); }
   });
 
+  /* a new day starts at midnight: add its daily money even if the app was left open */
+  var lastDay = todayStr();
+  setInterval(function () {
+    var t = todayStr();
+    if (t === lastDay) return;
+    var dtEl = $("dt");
+    if (!dtEl.value || dtEl.value === lastDay) dtEl.value = t;
+    lastDay = t;
+    dtEl.max = t;
+    if (!editing && !editingC) render();
+  }, 30000);
+
   /* ---------- init ---------- */
   loadLocal();
-  viewMonth = todayStr().slice(0, 7);
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   $("storeNote").textContent = "Disimpan dalam telefon ni sahaja. Guna Eksport untuk sandaran.";
   route();
